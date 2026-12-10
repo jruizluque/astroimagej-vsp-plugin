@@ -787,6 +787,7 @@ public class AavsoVspPlugin implements PlugIn {
 
         private void saveAndApplyRadec() {
             commitEdits();
+            refreshCurrentImage();
             if (image == null) {
                 showError(text("error.image.required.radec"));
                 return;
@@ -815,6 +816,16 @@ public class AavsoVspPlugin implements PlugIn {
             } catch (Exception exception) {
                 showError(text("error.radec.import", output, rootMessage(exception)));
             }
+        }
+
+        private void refreshCurrentImage() {
+            ImagePlus currentImage = WindowManager.getCurrentImage();
+            if (currentImage == null || currentImage == image) return;
+            image = currentImage;
+            originalOverlay = copyOverlay(image);
+            wcs = null;
+            wcsImage = null;
+            refreshOverlay();
         }
 
         private void ensureAijImageWindow() throws Exception {
@@ -855,6 +866,7 @@ public class AavsoVspPlugin implements PlugIn {
             if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
             Path output = withExtension(chooser.getSelectedFile().toPath(), ".png");
             if (!confirmOverwrite(output)) return;
+            image.updateImage();
             ImagePlus flattened = image.flatten();
             if (flattened == null) {
                 showError(text("error.png.flatten"));
