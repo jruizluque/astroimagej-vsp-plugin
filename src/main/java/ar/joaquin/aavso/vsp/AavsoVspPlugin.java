@@ -9,7 +9,6 @@ import ij.gui.Overlay;
 import ij.gui.Roi;
 import ij.gui.TextRoi;
 import ij.io.FileSaver;
-import ij.plugin.FolderOpener;
 import ij.plugin.PlugIn;
 import ij.process.ImageProcessor;
 
@@ -67,7 +66,6 @@ import java.util.Locale;
 import java.util.Map;
 
 public class AavsoVspPlugin implements PlugIn {
-    private static File lastImageDirectory = new File(System.getProperty("user.home", "."));
     private static PluginLanguage currentLanguage = PluginLanguage.DEFAULT;
     private static final String[] OPTIONAL_BANDS = {
             "U", "B", "Rc", "Ic", "J", "H", "K", "P", "Z", "SG", "SU", "SR", "SI", "Y"
@@ -517,8 +515,6 @@ public class AavsoVspPlugin implements PlugIn {
         private final JTable table;
         private final JFrame frame = new JFrame();
         private final JLabel status = new JLabel();
-        private final JButton loadImageButton = new JButton();
-        private final JButton loadSequenceButton = new JButton();
         private final JButton openChartImageButton = new JButton();
         private final JButton applyButton = new JButton();
         private final JButton savePngButton = new JButton();
@@ -624,13 +620,9 @@ public class AavsoVspPlugin implements PlugIn {
             frame.add(tablePanel, BorderLayout.CENTER);
 
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
-            loadImageButton.addActionListener(event -> loadImage());
-            loadSequenceButton.addActionListener(event -> loadSequence());
             openChartImageButton.addActionListener(event -> openAndSaveChartImage());
             applyButton.addActionListener(event -> saveAndApplyRadec());
             savePngButton.addActionListener(event -> savePng());
-            buttons.add(loadImageButton);
-            buttons.add(loadSequenceButton);
             buttons.add(openChartImageButton);
             buttons.add(applyButton);
             buttons.add(savePngButton);
@@ -667,8 +659,6 @@ public class AavsoVspPlugin implements PlugIn {
         private void applyLanguage() {
             frame.setTitle(text("window.comparison.stars"));
             status.setText(text("status.image.required"));
-            loadImageButton.setText(text("button.open.image"));
-            loadSequenceButton.setText(text("button.import.sequence"));
             openChartImageButton.setText(text("button.download.chart"));
             applyButton.setText(text("button.save.import.radec"));
             savePngButton.setText(text("button.save.marked.png"));
@@ -689,51 +679,6 @@ public class AavsoVspPlugin implements PlugIn {
             toggleComparisonSelectionButton.setText(text(
                     allSelected ? "table.deselect.all" : "table.select.all"));
             toggleComparisonSelectionButton.setEnabled(tableModel.hasComparisonStars());
-        }
-
-        private void loadImage() {
-            JFileChooser chooser = newFileChooser();
-            chooser.setDialogTitle(text("chooser.load.image"));
-            if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-            File selectedImage = chooser.getSelectedFile();
-            rememberImageDirectory(selectedImage.getParentFile());
-            IJ.open(selectedImage.getAbsolutePath());
-            image = WindowManager.getCurrentImage();
-            originalOverlay = copyOverlay(image);
-            wcs = null;
-            wcsImage = null;
-            refreshOverlay();
-            if (image != null && image.getWindow() != null) image.getWindow().toFront();
-        }
-
-        private void loadSequence() {
-            JFileChooser chooser = newFileChooser();
-            chooser.setDialogTitle(text("chooser.load.sequence"));
-            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
-            chooser.setAcceptAllFileFilterUsed(false);
-            JCheckBox virtualStack = new JCheckBox(text("sequence.virtual.stack"));
-            chooser.setAccessory(virtualStack);
-            if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-            rememberImageDirectory(chooser.getSelectedFile());
-
-            try {
-                String options = virtualStack.isSelected() ? "sort virtual" : "sort";
-                ImagePlus sequence = FolderOpener.open(
-                        chooser.getSelectedFile().getAbsolutePath(), options);
-                if (sequence == null || sequence.getStackSize() == 0) {
-                    showError(text("error.sequence.no.images"));
-                    return;
-                }
-                if (sequence.getWindow() == null) sequence.show();
-                image = sequence;
-                originalOverlay = copyOverlay(image);
-                wcs = null;
-                wcsImage = null;
-                refreshOverlay();
-                if (image.getWindow() != null) image.getWindow().toFront();
-            } catch (Exception exception) {
-                showError(text("error.sequence.load", rootMessage(exception)));
-            }
         }
 
         private void refreshOverlay() {
@@ -1052,11 +997,7 @@ public class AavsoVspPlugin implements PlugIn {
         }
 
         private static JFileChooser newFileChooser() {
-            File directory = lastImageDirectory;
-            if (directory == null || !directory.isDirectory()) {
-                directory = new File(System.getProperty("user.home", "."));
-            }
-            return new JFileChooser(directory);
+            return new JFileChooser(new File(System.getProperty("user.home", ".")));
         }
 
         private static Path withExtension(Path path, String extension) {
@@ -1090,11 +1031,6 @@ public class AavsoVspPlugin implements PlugIn {
             return cause == null || cause.getMessage() == null ? exception.getMessage() : cause.getMessage();
         }
 
-        private static void rememberImageDirectory(File directory) {
-            if (directory != null && directory.isDirectory()) {
-                lastImageDirectory = directory.getAbsoluteFile();
-            }
-        }
     }
 
     static final class StarTableModel extends AbstractTableModel {

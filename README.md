@@ -13,12 +13,13 @@ ImageJ/AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/
 - Open an existing RADEC file in **RADEC File** mode. This restores the Chart ID, plot URL, B-V index, magnitudes and errors by filter, target name, AUID, labels, selection state, check-star state, and coordinates. **Download Chart Image** is available when the file contains the URL.
 - Copy a cell value with **Ctrl+C** or the context menu (right-click), for example to copy an AUID.
 - A query by RA/Dec asks for the name of the object being measured and performs an additional name search to resolve its coordinates; the object is added as `T1`.
-- Preserve the Chart ID and `image_uri` returned by VSP. Copy the ID or download/open the official chart PNG.
+- Preserve the Chart ID and `image_uri` returned by VSP. Copy the ID or download and open the official chart PNG.
 - Display field stars and their magnitudes in a table. Comparison stars can be enabled or disabled, commented on, and selected as the check star.
 - Use the button above the table to select all comparison stars or deselect them when they are all selected; the target remains selected.
-- Read WCS information from the image's FITS header (even when it is displayed in a standard ImageJ window) and project the markers.
-- Load a single image or all compatible images in a directory as one sorted stack.
+- Read WCS information from an image's FITS header (even when it is displayed in a standard ImageJ window) and project the markers. The image must already be open in AstroImageJ.
+- The workspace no longer provides buttons to open a single image or load an image sequence.
 - Save an AstroImageJ-compatible `.radec` file, import it into AIJ, and export a flattened PNG with the markers and a color legend for Target, Comp, Check, and unused stars.
+- The saved chart and marked PNG are opened in the default image viewer.
 - The Chart ID and check star are identified in comments in the `.radec` file. The check star is written as `0` in the third column, restored as a check comparison star, and highlighted in the PNG.
 - When importing RADEC, convert the image to an AstroImageJ window if it is not one already.
 - Each star's AUID and label are included in RADEC comments. Coordinates for disabled stars are also saved as comments so they can be re-enabled manually; AIJ ignores them when importing the file.
@@ -43,7 +44,7 @@ On other systems, set `JAVA_HOME` to the path of your JDK 21 installation. The J
 
 1. Copy the JAR to AstroImageJ's `plugins` folder.
 2. Restart AstroImageJ. The command will appear under **Plugins > AAVSO VSP**.
-3. Open an image with WCS before applying RADEC or saving an annotated PNG. You can also use **Load Image** or **Load Sequence** to open one image or all compatible images in a directory as a stack. The selected folder is used as the root directory for file dialogs during the session.
+3. Open an image with WCS in AstroImageJ before applying RADEC or saving an annotated PNG. The plugin no longer provides buttons to open individual images or image sequences.
 4. Use **Download Chart Image** to save and open the official PNG published at `image_uri`.
 5. Suggested RADEC and PNG filenames include the star name and Chart ID.
 
@@ -66,12 +67,13 @@ Plugin Java de ImageJ/AstroImageJ para consultar la API REST de AAVSO VSP, crear
 - Permite abrir un archivo RADEC anterior desde el modo **Archivo RADEC**; restaura Chart ID, URL del plot, índice B-V, magnitudes y errores por filtro, nombre del objetivo, AUID, etiquetas, selección, control y coordenadas. El botón **Descargar imagen del chart** queda disponible si el archivo contiene la URL.
 - Se puede copiar el valor de una celda con **Ctrl+C** o con el menú contextual (clic derecho), por ejemplo para copiar un AUID.
 - Al buscar por RA/Dec solicita el nombre del objeto medido y hace una consulta adicional por nombre para resolver sus coordenadas; lo agrega como `T1`.
-- Conserva el Chart ID y `image_uri` recibidos de VSP. Permite copiar el ID y descargar/abrir el PNG oficial del chart.
+- Conserva el Chart ID y `image_uri` recibidos de VSP. Permite copiar el ID y descargar y abrir el PNG oficial del chart.
 - Muestra estrellas del campo y sus magnitudes en una tabla. Las comparaciones se pueden activar/desactivar, comentar y seleccionar una como control.
 - Use el botón sobre la tabla para seleccionar todas las estrellas de comparación o deseleccionarlas cuando todas estén marcadas; el objetivo permanece seleccionado.
-- Lee el WCS desde el encabezado FITS de la imagen (aunque tenga una ventana estándar de ImageJ) y proyecta las marcas.
-- Permite cargar una imagen individual o todas las imágenes compatibles de un directorio como un único stack ordenado.
+- Lee el WCS desde el encabezado FITS de una imagen (aunque tenga una ventana estándar de ImageJ) y proyecta las marcas. La imagen debe estar abierta previamente en AstroImageJ.
+- La ventana de trabajo ya no ofrece botones para abrir una imagen individual ni cargar una secuencia.
 - Guarda un archivo `.radec` compatible con AstroImageJ, lo importa en AIJ y permite exportar un PNG aplanado con las marcas y una leyenda de colores para Target, Comp, Check y estrellas no usadas.
+- El PNG descargado del chart y el PNG marcado se abren con el visor predeterminado.
 - El Chart ID y la estrella de control quedan identificados en los comentarios del archivo `.radec`; la estrella de control se escribe con `0` en la tercera columna, se restaura como comparación de control y también se resalta en el PNG.
 - Al importar RADEC, convierte la imagen a una ventana AstroImageJ si todavía no lo está.
 - Cada estrella incluye AUID y etiqueta en comentarios del RADEC. Las coordenadas de las estrellas desactivadas también se guardan comentadas para permitir reactivarlas manualmente; AIJ las ignora al importar.
@@ -96,7 +98,7 @@ En otros sistemas, establezca `JAVA_HOME` en la ruta de su instalación de JDK 2
 
 1. Copie el JAR a la carpeta `plugins` de AstroImageJ.
 2. Reinicie AstroImageJ. El comando aparecerá como **Plugins > AAVSO VSP**.
-3. Abra una imagen con WCS antes de aplicar RADEC o guardar un PNG anotado. También puede usar **Cargar imagen** o **Cargar secuencia** para abrir una imagen o todas las imágenes compatibles de un directorio como un stack. La carpeta seleccionada queda como raíz de los diálogos de archivos durante la sesión.
+3. Abra una imagen con WCS en AstroImageJ antes de aplicar RADEC o guardar un PNG anotado. El plugin ya no ofrece botones para abrir imágenes individuales ni secuencias.
 4. Use **Descargar imagen del chart** para guardar y abrir el PNG oficial publicado en `image_uri`.
 5. Los nombres sugeridos para el RADEC y los PNG incluyen el nombre de la estrella y el Chart ID.
 
