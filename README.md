@@ -1,0 +1,103 @@
+# AAVSO VSP for AstroImageJ
+
+ImageJ/AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/Dec apertures, and saving an annotated PNG image.
+
+## Features
+
+- Choose a configured language in the query dialog; the workspace, table, messages, and PNG legend follow the selection. English and Spanish are included, with English selected by default.
+- Query by star name, RA/Dec, or Chart ID. Fields that do not apply to the selected mode are disabled.
+- The initial form always includes V and lets you choose additional bands: U, B, Rc, Ic, J, H, K, P, Z, SG, SU, SR, SI, Y. Selected bands appear as magnitude columns in the table. VSP returns all available bands together and does not document a query parameter for limiting them.
+- Name searches accept the star's name, designation, or AUID.
+- The table displays RA in hours:minutes:seconds and Dec in degrees:minutes:seconds. The initial limiting magnitude is 16.5.
+- The table labels the target `T1` and active comparison stars `C2`, `C3`, etc. Disabled stars are not numbered and are shown as unused. The table includes the B-V index and separate magnitude and error columns for each displayed filter.
+- Open an existing RADEC file in **RADEC File** mode. This restores the Chart ID, plot URL, B-V index, magnitudes and errors by filter, target name, AUID, labels, selection state, check-star state, and coordinates. **Download Chart Image** is available when the file contains the URL.
+- Copy a cell value with **Ctrl+C** or the context menu (right-click), for example to copy an AUID.
+- A query by RA/Dec asks for the name of the object being measured and performs an additional name search to resolve its coordinates; the object is added as `T1`.
+- Preserve the Chart ID and `image_uri` returned by VSP. Copy the ID or download/open the official chart PNG.
+- Display field stars and their magnitudes in a table. Comparison stars can be enabled or disabled, commented on, and selected as the check star.
+- Use the button above the table to select all comparison stars or deselect them when they are all selected; the target remains selected.
+- Read WCS information from the image's FITS header (even when it is displayed in a standard ImageJ window) and project the markers.
+- Load a single image or all compatible images in a directory as one sorted stack.
+- Save an AstroImageJ-compatible `.radec` file, import it into AIJ, and export a flattened PNG with the markers and a color legend for Target, Comp, Check, and unused stars.
+- The Chart ID and check star are identified in comments in the `.radec` file. The check star is written as `0` in the third column, restored as a check comparison star, and highlighted in the PNG.
+- When importing RADEC, convert the image to an AstroImageJ window if it is not one already.
+- Each star's AUID and label are included in RADEC comments. Coordinates for disabled stars are also saved as comments so they can be re-enabled manually; AIJ ignores them when importing the file.
+
+## Adding a language
+
+The UTF-8 text catalogs are in `src/main/resources/org/aavso/vsp/i18n/`. Add a language code and display name to `languages.properties`, then add a `messages_<code>.properties` catalog using the keys in `messages_en.properties`. Missing translations fall back to English.
+
+## Build
+
+JDK 21 and Maven are required to build the plugin. The resulting JAR remains compatible with Java 8. On this machine, Maven defaults to Java 25, which no longer supports `--release 8`; select JDK 21 before building:
+
+```sh
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export PATH="$JAVA_HOME/bin:$PATH"
+mvn clean test package
+```
+
+On other systems, set `JAVA_HOME` to the path of your JDK 21 installation. The JAR is generated at `target/AAVSO_VSP-1.0.0.jar`. Its name includes the underscore required by AstroImageJ when scanning plugin JARs.
+
+## Install in AstroImageJ
+
+1. Copy the JAR to AstroImageJ's `plugins` folder.
+2. Restart AstroImageJ. The command will appear under **Plugins > AAVSO VSP**.
+3. Open an image with WCS before applying RADEC or saving an annotated PNG. You can also use **Load Image** or **Load Sequence** to open one image or all compatible images in a directory as a stack. The selected folder is used as the root directory for file dialogs during the session.
+4. Use **Download Chart Image** to save and open the official PNG published at `image_uri`.
+5. Suggested RADEC and PNG filenames include the star name and Chart ID.
+
+The query requires a connection to `https://apps.aavso.org/vsp/api/chart/` (the historical example domain redirects here). Coordinate searches send the position in decimal degrees; sexagesimal coordinates are also accepted in the form fields. If VSP cannot resolve the target star by name, the query reports this and does not mark an assumed position as `T1`.
+
+---
+
+# AAVSO VSP para AstroImageJ
+
+Plugin Java de ImageJ/AstroImageJ para consultar la API REST de AAVSO VSP, crear aperturas RA/Dec y guardar una imagen PNG anotada.
+
+## Funciones
+
+- Seleccione un idioma configurado en el formulario de consulta; la ventana de trabajo, la tabla, los mensajes y la leyenda del PNG usan el idioma elegido. Se incluyen inglés y español, con inglés como idioma predeterminado.
+- Consulta por nombre, por RA/Dec o por Chart ID. Los campos que no corresponden al modo elegido quedan deshabilitados.
+- En el formulario inicial mantiene V incluido y permite elegir bandas adicionales: U, B, Rc, Ic, J, H, K, P, Z, SG, SU, SR, SI, Y. Se muestran como columnas de magnitud en la tabla. VSP devuelve las bandas disponibles juntas y no documenta un parámetro de consulta para limitarlas.
+- La búsqueda por nombre admite el nombre, la designación o el AUID de la estrella.
+- La tabla presenta RA en horas:minutos:segundos y Dec en grados:minutos:segundos; la magnitud límite inicial es 16.5.
+- La tabla nombra el objetivo `T1` y las comparaciones activas `C2`, `C3`, etc. Las desactivadas no se numeran y se muestran como no usadas. Incluye el índice B-V y, por cada filtro mostrado, columnas separadas para magnitud y error.
+- Permite abrir un archivo RADEC anterior desde el modo **Archivo RADEC**; restaura Chart ID, URL del plot, índice B-V, magnitudes y errores por filtro, nombre del objetivo, AUID, etiquetas, selección, control y coordenadas. El botón **Descargar imagen del chart** queda disponible si el archivo contiene la URL.
+- Se puede copiar el valor de una celda con **Ctrl+C** o con el menú contextual (clic derecho), por ejemplo para copiar un AUID.
+- Al buscar por RA/Dec solicita el nombre del objeto medido y hace una consulta adicional por nombre para resolver sus coordenadas; lo agrega como `T1`.
+- Conserva el Chart ID y `image_uri` recibidos de VSP. Permite copiar el ID y descargar/abrir el PNG oficial del chart.
+- Muestra estrellas del campo y sus magnitudes en una tabla. Las comparaciones se pueden activar/desactivar, comentar y seleccionar una como control.
+- Use el botón sobre la tabla para seleccionar todas las estrellas de comparación o deseleccionarlas cuando todas estén marcadas; el objetivo permanece seleccionado.
+- Lee el WCS desde el encabezado FITS de la imagen (aunque tenga una ventana estándar de ImageJ) y proyecta las marcas.
+- Permite cargar una imagen individual o todas las imágenes compatibles de un directorio como un único stack ordenado.
+- Guarda un archivo `.radec` compatible con AstroImageJ, lo importa en AIJ y permite exportar un PNG aplanado con las marcas y una leyenda de colores para Target, Comp, Check y estrellas no usadas.
+- El Chart ID y la estrella de control quedan identificados en los comentarios del archivo `.radec`; la estrella de control se escribe con `0` en la tercera columna, se restaura como comparación de control y también se resalta en el PNG.
+- Al importar RADEC, convierte la imagen a una ventana AstroImageJ si todavía no lo está.
+- Cada estrella incluye AUID y etiqueta en comentarios del RADEC. Las coordenadas de las estrellas desactivadas también se guardan comentadas para permitir reactivarlas manualmente; AIJ las ignora al importar.
+
+## Agregar un idioma
+
+Los catálogos de texto UTF-8 están en `src/main/resources/org/aavso/vsp/i18n/`. Agregue el código y el nombre visible del idioma en `languages.properties`, y luego cree un catálogo `messages_<código>.properties` con las claves de `messages_en.properties`. Las traducciones faltantes usan el texto en inglés.
+
+## Compilar
+
+Se requiere JDK 21 y Maven para compilar. El JAR resultante mantiene compatibilidad con Java 8. En esta máquina, Maven usa Java 25 por defecto, que ya no admite `--release 8`; configure JDK 21 antes de compilar:
+
+```sh
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export PATH="$JAVA_HOME/bin:$PATH"
+mvn clean test package
+```
+
+En otros sistemas, establezca `JAVA_HOME` en la ruta de su instalación de JDK 21. El JAR se genera en `target/AAVSO_VSP-1.0.0.jar`. El nombre incluye el guion bajo que AstroImageJ requiere para escanear plugins JAR.
+
+## Instalar en AstroImageJ
+
+1. Copie el JAR a la carpeta `plugins` de AstroImageJ.
+2. Reinicie AstroImageJ. El comando aparecerá como **Plugins > AAVSO VSP**.
+3. Abra una imagen con WCS antes de aplicar RADEC o guardar un PNG anotado. También puede usar **Cargar imagen** o **Cargar secuencia** para abrir una imagen o todas las imágenes compatibles de un directorio como un stack. La carpeta seleccionada queda como raíz de los diálogos de archivos durante la sesión.
+4. Use **Descargar imagen del chart** para guardar y abrir el PNG oficial publicado en `image_uri`.
+5. Los nombres sugeridos para el RADEC y los PNG incluyen el nombre de la estrella y el Chart ID.
+
+La consulta requiere conexión a `https://apps.aavso.org/vsp/api/chart/` (el dominio del ejemplo histórico redirige aquí). La búsqueda por coordenadas envía la posición en grados decimales; también se aceptan coordenadas sexagesimales en los campos del formulario. Si la estrella objetivo no puede resolverse por nombre en VSP, la consulta lo informará y no se marcará una posición supuesta como `T1`.

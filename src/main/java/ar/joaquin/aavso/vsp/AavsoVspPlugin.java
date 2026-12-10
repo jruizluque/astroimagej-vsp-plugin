@@ -1,0 +1,1274 @@
+package ar.joaquin.aavso.vsp;
+
+import ij.IJ;
+import ij.ImagePlus;
+import ij.WindowManager;
+import ij.gui.ImageWindow;
+import ij.gui.OvalRoi;
+import ij.gui.Overlay;
+import ij.gui.Roi;
+import ij.gui.TextRoi;
+import ij.io.FileSaver;
+import ij.plugin.FolderOpener;
+import ij.plugin.PlugIn;
+import ij.process.ImageProcessor;
+
+import javax.swing.BorderFactory;
+import javax.swing.AbstractAction;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingWorker;
+import javax.swing.JTextField;
+import javax.swing.KeyStroke;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.ListSelectionModel;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Desktop;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Insets;
+import java.awt.Toolkit;
+import java.awt.HeadlessException;
+import java.awt.datatransfer.StringSelection;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.io.File;
+import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public class AavsoVspPlugin implements PlugIn {
+    private static File lastImageDirectory = new File(System.getProperty("user.home", "."));
+    private static PluginLanguage currentLanguage = PluginLanguage.DEFAULT;
+    private static final String[] OPTIONAL_BANDS = {
+            "U", "B", "Rc", "Ic", "J", "H", "K", "P", "Z", "SG", "SU", "SR", "SI", "Y"
+    };
+    private final VspApiClient apiClient = new VspApiClient();
+
+    @Override
+    public void run(String argument) {
+        final Query query = showQueryDialog();
+        if (query == null) return;
+
+        IJ.showStatus(query.radecPath == null
+                ? query.language.get("status.querying")
+                : query.language.get("status.loading.radec"));
+        new SwingWorker<VspChart, Void>() {
+            @Override
+            protected VspChart doInBackground() throws Exception {
+                if (query.mode == 0) {
+                    return apiClient.queryByName(
+                            query.starName, query.fov, query.magnitudeLimit,
+                            query.chartOptions, query.language);
+                }
+                if (query.mode == 1) {
+                    return apiClient.queryByCoordinates(query.raDegrees, query.decDegrees,
+                            query.targetName, query.fov, query.magnitudeLimit,
+                            query.chartOptions, query.language);
+                }
+                if (query.mode == 2) return apiClient.queryByChartId(query.chartId, query.language);
+                return VspRadecReader.read(query.radecPath, query.language);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    VspChart chart = get();
+                    if (chart.stars.isEmpty()) {
+                        throw new IOException(query.language.get("error.no.stars"));
+                    }
+                    new StarWorkspace(chart, WindowManager.getCurrentImage(), apiClient,
+                            query.selectedBands, query.language).show();
+                    IJ.showStatus(query.language.get(
+                            "status.query.complete", chart.stars.size(), chart.chartId));
+                } catch (Exception exception) {
+                    Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+                    IJ.showStatus("");
+                    String title = query.radecPath == null
+                            ? query.language.get("error.title.query")
+                            : query.language.get("error.title.radec");
+                    IJ.error(title,
+                            cause.getMessage() == null
+                            ? cause.toString() : cause.getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    private static Query showQueryDialog() {
+        JComboBox<PluginLanguage> language = new JComboBox<>(
+                PluginLanguage.available().toArray(new PluginLanguage[0]));
+        language.setSelectedItem(currentLanguage);
+        JComboBox<String> mode = new JComboBox<>(searchModes(currentLanguage));
+        JTextField starName = new JTextField(24);
+        JTextField ra = new JTextField(24);
+        JTextField dec = new JTextField(24);
+        JTextField targetName = new JTextField(24);
+        JTextField chartId = new JTextField(24);
+        JTextField radecPath = new JTextField(24);
+        JButton browseRadec = new JButton();
+        JPanel radecFilePanel = new JPanel(new BorderLayout(5, 0));
+        radecFilePanel.add(radecPath, BorderLayout.CENTER);
+        radecFilePanel.add(browseRadec, BorderLayout.EAST);
+        browseRadec.addActionListener(event -> {
+            JFileChooser chooser = StarWorkspace.newFileChooser();
+            chooser.setDialogTitle(currentLanguage.get("chooser.load.radec"));
+            chooser.setFileFilter(new FileNameExtensionFilter(
+                    currentLanguage.get("filter.radec"), "radec"));
+            if (chooser.showOpenDialog(IJ.getInstance()) == JFileChooser.APPROVE_OPTION) {
+                radecPath.setText(chooser.getSelectedFile().getAbsolutePath());
+            }
+        });
+        JTextField fov = new JTextField("30", 10);
+        JTextField magnitudeLimit = new JTextField("16.5", 10);
+        JTextField resolution = new JTextField("150", 10);
+        JComboBox<ChartChoice> north = new JComboBox<>();
+        JComboBox<ChartChoice> east = new JComboBox<>();
+        JComboBox<ChartChoice> otherVariables = new JComboBox<>(new ChartChoice[]{
+                new ChartChoice("", "none"),
+                new ChartChoice("all", "Yes, all in VSX"),
+                new ChartChoice("aid", "Yes, in the AID")
+        });
+        JCheckBox dss = new JCheckBox();
+        JCheckBox lines = new JCheckBox();
+        JComboBox<String> special = new JComboBox<>(
+                new String[]{"normal", "binoc", "std_field"});
+        Map<String, JCheckBox> optionalBands = new LinkedHashMap<>();
+        JPanel bandPanel = new JPanel(new GridLayout(0, 5, 6, 2));
+        JCheckBox vBand = new JCheckBox("V", true);
+        vBand.setEnabled(false);
+        bandPanel.add(vBand);
+        for (String band : OPTIONAL_BANDS) {
+            JCheckBox checkbox = new JCheckBox(band);
+            optionalBands.put(band, checkbox);
+            bandPanel.add(checkbox);
+        }
+
+        JPanel form = new JPanel(new GridBagLayout());
+        int row = 0;
+        JLabel languageLabel = addFormRow(form, "", language, row++);
+        JLabel modeLabel = addFormRow(form, "", mode, row++);
+        JLabel starNameLabel = addFormRow(form, "", starName, row++);
+        JLabel raLabel = addFormRow(form, "", ra, row++);
+        JLabel decLabel = addFormRow(form, "", dec, row++);
+        JLabel targetNameLabel = addFormRow(form, "", targetName, row++);
+        JLabel chartIdLabel = addFormRow(form, "", chartId, row++);
+        JLabel radecLabel = addFormRow(form, "", radecFilePanel, row++);
+        JLabel fovLabel = addFormRow(form, "", fov, row++);
+        JLabel magnitudeLabel = addFormRow(form, "", magnitudeLimit, row++);
+        JLabel bandsLabel = addFormRow(form, "", bandPanel, row++);
+        JLabel resolutionLabel = addFormRow(form, "", resolution, row++);
+        JLabel northLabel = addFormRow(form, "", north, row++);
+        JLabel eastLabel = addFormRow(form, "", east, row++);
+        JLabel otherVariablesLabel = addFormRow(form, "", otherVariables, row++);
+        JLabel dssLabel = addFormRow(form, "", dss, row++);
+        JLabel linesLabel = addFormRow(form, "", lines, row++);
+        JLabel specialLabel = addFormRow(form, "", special, row++);
+        JLabel coordinateHelp = new JLabel();
+        JLabel bandsHelp = new JLabel();
+        addFormRow(form, "", coordinateHelp, row++);
+        addFormRow(form, "", bandsHelp, row);
+        JDialog dialog = new JDialog(IJ.getInstance(), true);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JButton accept = new JButton();
+        JButton cancel = new JButton();
+        Query[] queryResult = {null};
+        accept.addActionListener(event -> {
+            currentLanguage = (PluginLanguage) language.getSelectedItem();
+            List<String> selectedBands = new ArrayList<>();
+            for (Map.Entry<String, JCheckBox> entry : optionalBands.entrySet()) {
+                if (entry.getValue().isSelected()) selectedBands.add(entry.getKey());
+            }
+
+            try {
+                int selected = mode.getSelectedIndex();
+                VspApiClient.ChartOptions chartOptions = VspApiClient.ChartOptions.defaults();
+                if (selected == 0 || selected == 1) {
+                    int resolutionPpi;
+                    try {
+                        resolutionPpi = Integer.parseInt(resolution.getText().trim());
+                    } catch (NumberFormatException exception) {
+                        throw new IllegalArgumentException(currentLanguage.get(
+                                "error.valid.number", currentLanguage.get("field.resolution")));
+                    }
+                    if (resolutionPpi <= 0) {
+                        throw new IllegalArgumentException(currentLanguage.get(
+                                "error.positive.number", currentLanguage.get("field.resolution")));
+                    }
+                    chartOptions = new VspApiClient.ChartOptions(
+                            resolutionPpi,
+                            ((ChartChoice) north.getSelectedItem()).value,
+                            ((ChartChoice) east.getSelectedItem()).value,
+                            ((ChartChoice) otherVariables.getSelectedItem()).value,
+                            dss.isSelected(),
+                            lines.isSelected(),
+                            (String) special.getSelectedItem());
+                }
+
+                if (selected == 0) {
+                    if (starName.getText().trim().isEmpty()) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.enter.target"));
+                    }
+                    double fieldOfView = readPositiveValue(fov.getText(),
+                            currentLanguage.get("field.name"));
+                    double limit = readFiniteValue(magnitudeLimit.getText(),
+                            currentLanguage.get("field.magnitude.limit"));
+                    queryResult[0] = Query.byName(starName.getText().trim(), fieldOfView, limit,
+                            selectedBands, chartOptions, currentLanguage);
+                } else if (selected == 1) {
+                    double raDegrees = VspApiClient.readCoordinate(ra.getText().trim(), true);
+                    double decDegrees = VspApiClient.readCoordinate(dec.getText().trim(), false);
+                    if (!Double.isFinite(raDegrees) || raDegrees < 0 || raDegrees >= 360) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.ra.range"));
+                    }
+                    if (!Double.isFinite(decDegrees) || decDegrees < -90 || decDegrees > 90) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.dec.range"));
+                    }
+                    if (targetName.getText().trim().isEmpty()) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.enter.target"));
+                    }
+                    double fieldOfView = readPositiveValue(fov.getText(),
+                            currentLanguage.get("field.name"));
+                    double limit = readFiniteValue(magnitudeLimit.getText(),
+                            currentLanguage.get("field.magnitude.limit"));
+                    queryResult[0] = Query.byCoordinates(raDegrees, decDegrees,
+                            targetName.getText().trim(), fieldOfView, limit, selectedBands,
+                            chartOptions, currentLanguage);
+                } else if (selected == 2) {
+                    String id = chartId.getText().trim();
+                    if (id.isEmpty()) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.enter.chart.id"));
+                    }
+                    if (!id.matches("[A-Za-z0-9_-]+")) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.chart.id.characters"));
+                    }
+                    queryResult[0] = Query.byChartId(id, selectedBands, currentLanguage);
+                } else {
+                    String selectedPath = radecPath.getText().trim();
+                    if (selectedPath.isEmpty()) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.select.radec"));
+                    }
+                    Path file = new File(selectedPath).toPath();
+                    if (!Files.isRegularFile(file)) {
+                        throw new IllegalArgumentException(currentLanguage.get("error.radec.not.found"));
+                    }
+                    queryResult[0] = Query.byRadecFile(file, currentLanguage);
+                }
+                dialog.dispose();
+            } catch (IllegalArgumentException exception) {
+                IJ.error(currentLanguage.get("error.dialog.title"), exception.getMessage());
+            }
+        });
+        cancel.addActionListener(event -> dialog.dispose());
+        JPanel dialogButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        dialogButtons.add(accept);
+        dialogButtons.add(cancel);
+        JPanel dialogContent = new JPanel(new BorderLayout(8, 8));
+        dialogContent.setBorder(BorderFactory.createEmptyBorder(8, 8, 6, 8));
+        dialogContent.add(form, BorderLayout.CENTER);
+        dialogContent.add(dialogButtons, BorderLayout.SOUTH);
+        dialog.setContentPane(dialogContent);
+        dialog.getRootPane().setDefaultButton(accept);
+
+        Runnable updateLanguage = () -> {
+            currentLanguage = (PluginLanguage) language.getSelectedItem();
+            updateChartChoice(north, new ChartChoice[]{
+                    new ChartChoice("up", currentLanguage.get("option.north.up")),
+                    new ChartChoice("down", currentLanguage.get("option.north.down"))
+            });
+            updateChartChoice(east, new ChartChoice[]{
+                    new ChartChoice("right", currentLanguage.get("option.east.right")),
+                    new ChartChoice("left", currentLanguage.get("option.east.left"))
+            });
+            dialog.setTitle(currentLanguage.get("dialog.title.query"));
+            accept.setText(currentLanguage.get("button.ok"));
+            cancel.setText(currentLanguage.get("button.cancel"));
+            languageLabel.setText(currentLanguage.get("label.language"));
+            modeLabel.setText(currentLanguage.get("label.search.by"));
+            starNameLabel.setText(currentLanguage.get("label.star.name"));
+            raLabel.setText(currentLanguage.get("label.ra"));
+            decLabel.setText(currentLanguage.get("label.dec"));
+            targetNameLabel.setText(currentLanguage.get("label.target.star"));
+            chartIdLabel.setText(currentLanguage.get("label.chart.id"));
+            radecLabel.setText(currentLanguage.get("label.radec.file"));
+            fovLabel.setText(currentLanguage.get("label.field.of.view"));
+            magnitudeLabel.setText(currentLanguage.get("label.magnitude.limit"));
+            bandsLabel.setText(currentLanguage.get("label.filters"));
+            resolutionLabel.setText(currentLanguage.get("label.resolution"));
+            northLabel.setText(currentLanguage.get("label.north"));
+            eastLabel.setText(currentLanguage.get("label.east"));
+            otherVariablesLabel.setText(currentLanguage.get("label.other.variables"));
+            dssLabel.setText(currentLanguage.get("label.dss"));
+            linesLabel.setText(currentLanguage.get("label.lines"));
+            specialLabel.setText(currentLanguage.get("label.special"));
+            coordinateHelp.setText(currentLanguage.get("help.coordinates"));
+            bandsHelp.setText(currentLanguage.get("help.optional.bands"));
+            browseRadec.setText(currentLanguage.get("button.browse"));
+            int selectedMode = mode.getSelectedIndex();
+            mode.removeAllItems();
+            for (String searchMode : searchModes(currentLanguage)) mode.addItem(searchMode);
+            mode.setSelectedIndex(selectedMode < 0 ? 0 : selectedMode);
+        };
+        language.addActionListener(event -> updateLanguage.run());
+        updateLanguage.run();
+
+        Runnable updateEnabledFields = () -> {
+            int selected = mode.getSelectedIndex();
+            starName.setEnabled(selected == 0);
+            ra.setEnabled(selected == 1);
+            dec.setEnabled(selected == 1);
+            targetName.setEnabled(selected == 1);
+            chartId.setEnabled(selected == 2);
+            radecPath.setEnabled(selected == 3);
+            browseRadec.setEnabled(selected == 3);
+            fov.setEnabled(selected == 0 || selected == 1);
+            magnitudeLimit.setEnabled(selected == 0 || selected == 1);
+            boolean newChart = selected == 0 || selected == 1;
+            resolution.setEnabled(newChart);
+            north.setEnabled(newChart);
+            east.setEnabled(newChart);
+            otherVariables.setEnabled(newChart);
+            dss.setEnabled(newChart);
+            lines.setEnabled(newChart);
+            special.setEnabled(newChart);
+            for (JCheckBox checkbox : optionalBands.values()) checkbox.setEnabled(selected != 3);
+        };
+        mode.addActionListener(event -> updateEnabledFields.run());
+        updateEnabledFields.run();
+
+        dialog.pack();
+        dialog.setLocationRelativeTo(IJ.getInstance());
+        dialog.setVisible(true);
+        return queryResult[0];
+    }
+
+    private static String[] searchModes(PluginLanguage language) {
+        return new String[]{
+                language.get("mode.star.name"),
+                language.get("mode.coordinates"),
+                language.get("mode.chart.id"),
+                language.get("mode.radec")
+        };
+    }
+
+    private static void updateChartChoice(JComboBox<ChartChoice> combo, ChartChoice[] choices) {
+        ChartChoice selected = (ChartChoice) combo.getSelectedItem();
+        String selectedValue = selected == null ? choices[0].value : selected.value;
+        combo.removeAllItems();
+        int selectedIndex = 0;
+        for (int i = 0; i < choices.length; i++) {
+            combo.addItem(choices[i]);
+            if (choices[i].value.equals(selectedValue)) selectedIndex = i;
+        }
+        combo.setSelectedIndex(selectedIndex);
+    }
+
+    private static final class ChartChoice {
+        final String value;
+        final String label;
+
+        ChartChoice(String value, String label) {
+            this.value = value;
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
+    private static JLabel addFormRow(JPanel form, String label, Component field, int row) {
+        GridBagConstraints labelConstraints = new GridBagConstraints();
+        labelConstraints.gridx = 0;
+        labelConstraints.gridy = row;
+        labelConstraints.anchor = GridBagConstraints.LINE_START;
+        labelConstraints.insets = new Insets(3, 5, 3, 10);
+        JLabel labelComponent = new JLabel(label);
+        form.add(labelComponent, labelConstraints);
+
+        GridBagConstraints fieldConstraints = new GridBagConstraints();
+        fieldConstraints.gridx = 1;
+        fieldConstraints.gridy = row;
+        fieldConstraints.weightx = 1;
+        fieldConstraints.fill = GridBagConstraints.HORIZONTAL;
+        fieldConstraints.insets = new Insets(3, 5, 3, 5);
+        form.add(field, fieldConstraints);
+        return labelComponent;
+    }
+
+    private static double readPositiveValue(String value, String fieldName) {
+        double parsed = readFiniteValue(value, fieldName);
+        if (parsed <= 0) {
+            throw new IllegalArgumentException(currentLanguage.get("error.positive.number", fieldName));
+        }
+        return parsed;
+    }
+
+    private static double readFiniteValue(String value, String fieldName) {
+        try {
+            double parsed = Double.parseDouble(value.trim());
+            if (!Double.isFinite(parsed)) throw new NumberFormatException();
+            return parsed;
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(currentLanguage.get("error.valid.number", fieldName));
+        }
+    }
+
+    private static final class Query {
+        final int mode;
+        final String starName;
+        final String targetName;
+        final String chartId;
+        final Path radecPath;
+        final List<String> selectedBands;
+        final PluginLanguage language;
+        final double raDegrees;
+        final double decDegrees;
+        final double fov;
+        final double magnitudeLimit;
+        final VspApiClient.ChartOptions chartOptions;
+
+        private Query(int mode, String starName, String targetName, String chartId, Path radecPath,
+                      double raDegrees, double decDegrees, double fov, double magnitudeLimit,
+                      List<String> selectedBands, VspApiClient.ChartOptions chartOptions,
+                      PluginLanguage language) {
+            this.mode = mode;
+            this.starName = starName;
+            this.targetName = targetName;
+            this.chartId = chartId;
+            this.radecPath = radecPath;
+            this.selectedBands = new ArrayList<>(selectedBands);
+            this.raDegrees = raDegrees;
+            this.decDegrees = decDegrees;
+            this.fov = fov;
+            this.magnitudeLimit = magnitudeLimit;
+            this.chartOptions = chartOptions;
+            this.language = language;
+        }
+
+        static Query byName(String name, double fov, double magnitudeLimit, List<String> selectedBands,
+                            VspApiClient.ChartOptions chartOptions, PluginLanguage language) {
+            return new Query(0, name, null, null, null,
+                    Double.NaN, Double.NaN, fov, magnitudeLimit, selectedBands, chartOptions, language);
+        }
+
+        static Query byCoordinates(double ra, double dec, String target, double fov, double magnitudeLimit,
+                                   List<String> selectedBands, VspApiClient.ChartOptions chartOptions,
+                                   PluginLanguage language) {
+            return new Query(1, null, target, null, null,
+                    ra, dec, fov, magnitudeLimit, selectedBands, chartOptions, language);
+        }
+
+        static Query byChartId(String chartId, List<String> selectedBands, PluginLanguage language) {
+            return new Query(2, null, null, chartId, null,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, selectedBands,
+                    VspApiClient.ChartOptions.defaults(), language);
+        }
+
+        static Query byRadecFile(Path radecPath, PluginLanguage language) {
+            return new Query(3, null, null, null, radecPath,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, new ArrayList<>(),
+                    VspApiClient.ChartOptions.defaults(), language);
+        }
+    }
+
+    private static final class StarWorkspace {
+        private static final int ACTIVE = 0;
+        private static final int CONTROL = 1;
+        private static final int TYPE = 2;
+        private static final int AIJ_LABEL = 3;
+        private static final int VSP_LABEL = 4;
+        private static final int AUID = 5;
+
+        private final VspChart chart;
+        private final VspApiClient apiClient;
+        private final List<VspStar> stars;
+        private final StarTableModel tableModel;
+        private final JTable table;
+        private final JFrame frame = new JFrame();
+        private final JLabel status = new JLabel();
+        private final JButton loadImageButton = new JButton();
+        private final JButton loadSequenceButton = new JButton();
+        private final JButton openChartImageButton = new JButton();
+        private final JButton applyButton = new JButton();
+        private final JButton savePngButton = new JButton();
+        private final JButton toggleComparisonSelectionButton = new JButton();
+        private final JButton copyChartIdButton = new JButton();
+        private final JLabel chartInfo = new JLabel();
+        private final JLabel languageLabel = new JLabel();
+        private final JComboBox<PluginLanguage> languageSelector = new JComboBox<>(
+                PluginLanguage.available().toArray(new PluginLanguage[0]));
+        private JMenuItem copyCellMenuItem;
+        private PluginLanguage language;
+        private ImagePlus image;
+        private Overlay originalOverlay;
+        private Object wcs;
+        private ImagePlus wcsImage;
+
+        StarWorkspace(VspChart chart, ImagePlus image, VspApiClient apiClient,
+                      List<String> selectedBands, PluginLanguage language) {
+            this.chart = chart;
+            this.apiClient = apiClient;
+            this.stars = chart.stars;
+            this.image = image;
+            this.language = language;
+            this.originalOverlay = copyOverlay(image);
+            this.tableModel = new StarTableModel(this.stars, selectedBands, language);
+            this.table = new JTable(tableModel);
+            this.table.setAutoCreateRowSorter(true);
+            this.table.setFillsViewportHeight(true);
+            this.table.setRowHeight(23);
+            this.table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+            this.table.setCellSelectionEnabled(true);
+            this.table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+            configureTableColumns();
+            this.tableModel.addTableModelListener(event -> {
+                refreshOverlay();
+                updateComparisonSelectionButton();
+            });
+            installCellCopy();
+        }
+
+        private String text(String key, Object... arguments) {
+            return language.get(key, arguments);
+        }
+
+        private void configureTableColumns() {
+            table.setToolTipText(text("table.copy.tooltip"));
+            table.getColumnModel().getColumn(ACTIVE).setPreferredWidth(52);
+            table.getColumnModel().getColumn(CONTROL).setPreferredWidth(68);
+            table.getColumnModel().getColumn(TYPE).setPreferredWidth(80);
+            table.getColumnModel().getColumn(AIJ_LABEL).setPreferredWidth(55);
+            table.getColumnModel().getColumn(VSP_LABEL).setPreferredWidth(90);
+            table.getColumnModel().getColumn(AUID).setPreferredWidth(130);
+            table.getColumnModel().getColumn(tableModel.getCommentColumn()).setPreferredWidth(240);
+        }
+
+        private void installCellCopy() {
+            table.getInputMap(JComponent.WHEN_FOCUSED).put(
+                    KeyStroke.getKeyStroke(KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK), "copyCellValue");
+            table.getActionMap().put("copyCellValue", new AbstractAction() {
+                @Override
+                public void actionPerformed(ActionEvent event) {
+                    copySelectedCell();
+                }
+            });
+
+            JPopupMenu popup = new JPopupMenu();
+            copyCellMenuItem = new JMenuItem();
+            copyCellMenuItem.addActionListener(event -> copySelectedCell());
+            popup.add(copyCellMenuItem);
+            table.addMouseListener(new MouseAdapter() {
+                private void showPopup(MouseEvent event) {
+                    if (!event.isPopupTrigger()) return;
+                    int row = table.rowAtPoint(event.getPoint());
+                    int column = table.columnAtPoint(event.getPoint());
+                    if (row < 0 || column < 0) return;
+                    table.changeSelection(row, column, false, false);
+                    popup.show(table, event.getX(), event.getY());
+                }
+
+                @Override
+                public void mousePressed(MouseEvent event) {
+                    showPopup(event);
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent event) {
+                    showPopup(event);
+                }
+            });
+        }
+
+        void show() {
+            frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+            frame.setLayout(new BorderLayout(8, 8));
+
+            JPanel tableActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
+            toggleComparisonSelectionButton.addActionListener(event ->
+                    tableModel.setAllComparisonsSelected(!tableModel.areAllComparisonsSelected()));
+            tableActions.add(toggleComparisonSelectionButton);
+            JPanel tablePanel = new JPanel(new BorderLayout());
+            tablePanel.add(tableActions, BorderLayout.NORTH);
+            tablePanel.add(new JScrollPane(table), BorderLayout.CENTER);
+            frame.add(tablePanel, BorderLayout.CENTER);
+
+            JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT));
+            loadImageButton.addActionListener(event -> loadImage());
+            loadSequenceButton.addActionListener(event -> loadSequence());
+            openChartImageButton.addActionListener(event -> openAndSaveChartImage());
+            applyButton.addActionListener(event -> saveAndApplyRadec());
+            savePngButton.addActionListener(event -> savePng());
+            buttons.add(loadImageButton);
+            buttons.add(loadSequenceButton);
+            buttons.add(openChartImageButton);
+            buttons.add(applyButton);
+            buttons.add(savePngButton);
+            openChartImageButton.setEnabled(!chart.imageUri.isEmpty());
+
+            JPanel controls = new JPanel(new BorderLayout());
+            chartInfo.setBorder(BorderFactory.createEmptyBorder(5, 8, 0, 8));
+            copyChartIdButton.setEnabled(!chart.chartId.isEmpty());
+            copyChartIdButton.addActionListener(event -> copyChartId());
+            JPanel chartDetails = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
+            chartDetails.add(chartInfo);
+            chartDetails.add(copyChartIdButton);
+            chartDetails.add(languageLabel);
+            chartDetails.add(languageSelector);
+            languageSelector.setSelectedItem(language);
+            languageSelector.addActionListener(event -> {
+                language = (PluginLanguage) languageSelector.getSelectedItem();
+                currentLanguage = language;
+                applyLanguage();
+            });
+            controls.add(chartDetails, BorderLayout.NORTH);
+            controls.add(buttons, BorderLayout.SOUTH);
+            frame.add(controls, BorderLayout.NORTH);
+
+            status.setBorder(BorderFactory.createEmptyBorder(0, 8, 6, 8));
+            frame.add(status, BorderLayout.SOUTH);
+            frame.setSize(1023, 473);
+            frame.setLocationByPlatform(true);
+            applyLanguage();
+            frame.setVisible(true);
+            refreshOverlay();
+        }
+
+        private void applyLanguage() {
+            frame.setTitle(text("window.comparison.stars"));
+            status.setText(text("status.image.required"));
+            loadImageButton.setText(text("button.open.image"));
+            loadSequenceButton.setText(text("button.import.sequence"));
+            openChartImageButton.setText(text("button.download.chart"));
+            applyButton.setText(text("button.save.import.radec"));
+            savePngButton.setText(text("button.save.marked.png"));
+            updateComparisonSelectionButton();
+            chartInfo.setText(text("chart.id.value",
+                    chart.chartId.isEmpty() ? text("chart.id.not.provided") : chart.chartId));
+            copyChartIdButton.setText(text("button.copy.chart.id"));
+            languageLabel.setText(text("label.language.colon"));
+            if (copyCellMenuItem != null) {
+                copyCellMenuItem.setText(text("table.copy.cell"));
+            }
+            tableModel.setLanguage(language);
+            configureTableColumns();
+        }
+
+        private void updateComparisonSelectionButton() {
+            boolean allSelected = tableModel.areAllComparisonsSelected();
+            toggleComparisonSelectionButton.setText(text(
+                    allSelected ? "table.deselect.all" : "table.select.all"));
+            toggleComparisonSelectionButton.setEnabled(tableModel.hasComparisonStars());
+        }
+
+        private void loadImage() {
+            JFileChooser chooser = newFileChooser();
+            chooser.setDialogTitle(text("chooser.load.image"));
+            if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            File selectedImage = chooser.getSelectedFile();
+            rememberImageDirectory(selectedImage.getParentFile());
+            IJ.open(selectedImage.getAbsolutePath());
+            image = WindowManager.getCurrentImage();
+            originalOverlay = copyOverlay(image);
+            wcs = null;
+            wcsImage = null;
+            refreshOverlay();
+            if (image != null && image.getWindow() != null) image.getWindow().toFront();
+        }
+
+        private void loadSequence() {
+            JFileChooser chooser = newFileChooser();
+            chooser.setDialogTitle(text("chooser.load.sequence"));
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            chooser.setAcceptAllFileFilterUsed(false);
+            JCheckBox virtualStack = new JCheckBox(text("sequence.virtual.stack"));
+            chooser.setAccessory(virtualStack);
+            if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            rememberImageDirectory(chooser.getSelectedFile());
+
+            try {
+                String options = virtualStack.isSelected() ? "sort virtual" : "sort";
+                ImagePlus sequence = FolderOpener.open(
+                        chooser.getSelectedFile().getAbsolutePath(), options);
+                if (sequence == null || sequence.getStackSize() == 0) {
+                    showError(text("error.sequence.no.images"));
+                    return;
+                }
+                if (sequence.getWindow() == null) sequence.show();
+                image = sequence;
+                originalOverlay = copyOverlay(image);
+                wcs = null;
+                wcsImage = null;
+                refreshOverlay();
+                if (image.getWindow() != null) image.getWindow().toFront();
+            } catch (Exception exception) {
+                showError(text("error.sequence.load", rootMessage(exception)));
+            }
+        }
+
+        private void refreshOverlay() {
+            if (image == null) {
+                status.setText(text("status.image.required"));
+                return;
+            }
+            try {
+                skyToPixel(stars.get(0).raDegrees, stars.get(0).decDegrees);
+                Overlay overlay = originalOverlay == null ? new Overlay() : originalOverlay.duplicate();
+                int mapped = 0;
+                int skipped = 0;
+                for (int i = 0; i < stars.size(); i++) {
+                    VspStar star = stars.get(i);
+                    double[] pixel;
+                    try {
+                        pixel = skyToPixel(star.raDegrees, star.decDegrees);
+                    } catch (Exception exception) {
+                        skipped++;
+                        continue;
+                    }
+                    if (pixel[0] < 0 || pixel[1] < 0 || pixel[0] >= image.getWidth()
+                            || pixel[1] >= image.getHeight()) continue;
+                    addMarker(overlay, star, pixel[0], pixel[1], i);
+                    mapped++;
+                }
+                image.setOverlay(overlay);
+                image.setHideOverlay(false);
+                image.updateAndDraw();
+                String message = text("status.marked.stars", mapped, image.getTitle());
+                if (skipped > 0) {
+                    message += " " + text("status.coordinates.skipped", skipped);
+                }
+                status.setText(message);
+            } catch (Exception exception) {
+                image.setOverlay(originalOverlay == null ? null : originalOverlay.duplicate());
+                image.updateAndDraw();
+                status.setText(text("status.project.failed", exception.getMessage()));
+            }
+        }
+
+        private void addMarker(Overlay overlay, VspStar star, double x, double y, int rowIndex) {
+            Color color = star.target ? Color.YELLOW
+                    : star.control ? Color.CYAN : star.selected ? Color.GREEN : Color.RED;
+            double radius = star.target ? 14.0 : 10.0;
+            Roi marker = new OvalRoi(x - radius, y - radius, radius * 2, radius * 2);
+            marker.setStrokeColor(color);
+            marker.setStrokeWidth(2.5);
+            overlay.add(marker);
+            Object vspLabel = tableModel.getValueAt(rowIndex, VSP_LABEL);
+            String labelText = vspLabel == null ? "" : vspLabel.toString();
+            if (labelText.isEmpty()) return;
+            int fontSize = 16;
+            int estimatedWidth = (int) Math.ceil(labelText.length() * fontSize * 0.62);
+            int labelX = (int) Math.round(x + radius + 4);
+            if (labelX + estimatedWidth >= image.getWidth()) {
+                labelX = (int) Math.round(x - radius - estimatedWidth - 4);
+            }
+            int labelY = (int) Math.round(y - 8);
+            if (labelY < 0) labelY = (int) Math.round(y + radius + 3);
+            TextRoi label = new TextRoi(labelX, labelY, labelText,
+                    new Font(Font.SANS_SERIF, Font.BOLD, fontSize));
+            label.setStrokeColor(color);
+            overlay.add(label);
+        }
+
+        private double[] skyToPixel(double raDegrees, double decDegrees) throws Exception {
+            Object imageWcs = getWcs();
+            Method convert = imageWcs.getClass().getMethod("wcs2pixels", double[].class);
+            Object result = convert.invoke(imageWcs, new Object[]{new double[]{raDegrees, decDegrees}});
+            if (!(result instanceof double[]) || ((double[]) result).length < 2) {
+                throw new IOException(text("error.wcs.invalid.coordinates"));
+            }
+            double[] pixel = (double[]) result;
+            if (!Double.isFinite(pixel[0]) || !Double.isFinite(pixel[1])) {
+                throw new IOException(text("error.wcs.outside.projection"));
+            }
+            return pixel;
+        }
+
+        private Object getWcs() throws Exception {
+            if (wcsImage != image) {
+                wcs = null;
+                wcsImage = image;
+            }
+            if (wcs == null) {
+                Class<?> wcsClass = Class.forName("astroj.WCS");
+                Method hasWcs = wcsClass.getMethod("hasWCS");
+                Object candidate = null;
+                ImageWindow window = image.getWindow();
+                Class<?> astroWindowClass = Class.forName("astroj.AstroStackWindow");
+                if (astroWindowClass.isInstance(window)) {
+                    candidate = astroWindowClass.getMethod("getWCS").invoke(window);
+                }
+                if (candidate == null || !Boolean.TRUE.equals(hasWcs.invoke(candidate))) {
+                    Constructor<?> constructor = wcsClass.getConstructor(ImagePlus.class);
+                    candidate = constructor.newInstance(image);
+                }
+                if (!Boolean.TRUE.equals(hasWcs.invoke(candidate))) {
+                    throw new IOException(text("error.wcs.not.found"));
+                }
+                wcs = candidate;
+            }
+            return wcs;
+        }
+
+        private void saveAndApplyRadec() {
+            commitEdits();
+            if (image == null) {
+                showError(text("error.image.required.radec"));
+                return;
+            }
+
+            try {
+                skyToPixel(stars.get(0).raDegrees, stars.get(0).decDegrees);
+            } catch (Exception exception) {
+                showError(text("error.image.requires.wcs", exception.getMessage()));
+                return;
+            }
+            JFileChooser chooser = saveChooser(text("chooser.save.radec"), "radec",
+                    suggestedBaseName() + ".radec");
+            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            Path output = withExtension(chooser.getSelectedFile().toPath(), ".radec");
+            if (!confirmOverwrite(output)) return;
+            try {
+                Files.write(output, RadecFileWriter.create(stars, chart.chartId, chart.imageUri)
+                        .getBytes(StandardCharsets.UTF_8));
+                ensureAijImageWindow();
+                image.getWindow().toFront();
+                Class<?> aijUtilities = Class.forName("astroj.IJU");
+                Method importRadec = aijUtilities.getMethod("openRaDecApertures", String.class);
+                importRadec.invoke(null, output.toString());
+                status.setText(text("status.radec.saved", output));
+            } catch (Exception exception) {
+                showError(text("error.radec.import", output, rootMessage(exception)));
+            }
+        }
+
+        private void ensureAijImageWindow() throws Exception {
+            Object currentWindow = image.getWindow();
+            Class<?> astroWindowClass = Class.forName("astroj.AstroStackWindow");
+            if (astroWindowClass.isInstance(currentWindow)) return;
+
+            Class<?> astroCanvasClass = Class.forName("astroj.AstroCanvas");
+            Object canvas = astroCanvasClass.getConstructor(ImagePlus.class).newInstance(image);
+            Constructor<?> constructor = astroWindowClass.getConstructor(
+                    ImagePlus.class, astroCanvasClass, boolean.class, boolean.class);
+            ImageWindow astroWindow = (ImageWindow) constructor.newInstance(image, canvas, false, true);
+            image.setWindow(astroWindow);
+            if (currentWindow instanceof ImageWindow) ((ImageWindow) currentWindow).close();
+        }
+
+        private void savePng() {
+            commitEdits();
+            if (image == null) {
+                image = WindowManager.getCurrentImage();
+                originalOverlay = copyOverlay(image);
+                wcs = null;
+                wcsImage = null;
+            }
+            if (image == null) {
+                showError(text("error.image.none"));
+                return;
+            }
+            if (image.getOverlay() == null || image.getOverlay().size() == 0) {
+                refreshOverlay();
+            }
+            if (image.getOverlay() == null || image.getOverlay().size() == 0) {
+                showError(text("error.png.no.stars"));
+                return;
+            }
+            JFileChooser chooser = saveChooser(text("chooser.save.marked.png"), "png",
+                    suggestedBaseName() + text("filename.marked.suffix") + ".png");
+            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            Path output = withExtension(chooser.getSelectedFile().toPath(), ".png");
+            if (!confirmOverwrite(output)) return;
+            ImagePlus flattened = image.flatten();
+            if (flattened == null) {
+                showError(text("error.png.flatten"));
+                return;
+            }
+            drawPngLegend(flattened);
+            if (!new FileSaver(flattened).saveAsPng(output.toString())) {
+                showError(text("error.png.save", output));
+                return;
+            }
+            try {
+                openInDefaultViewer(output);
+                status.setText(text("status.png.saved", output));
+            } catch (Exception exception) {
+                showError(text("error.default.viewer.open", output, rootMessage(exception)));
+            }
+        }
+
+        private void drawPngLegend(ImagePlus flattened) {
+            ImageProcessor processor = flattened.getProcessor();
+            int panelWidth = 112;
+            int rowHeight = 17;
+            int panelHeight = rowHeight * 4 + 8;
+            int x = flattened.getWidth() >= panelWidth + 16 ? 8 : 0;
+            int y = flattened.getHeight() >= panelHeight + 16 ? 8 : 0;
+            processor.setColor(Color.BLACK);
+            processor.fillRect(x, y, panelWidth, panelHeight);
+            processor.setColor(Color.WHITE);
+            processor.drawRect(x, y, panelWidth - 1, panelHeight - 1);
+            processor.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+
+            String[] labels = {
+                    text("legend.target"), text("legend.comp"),
+                    text("legend.check"), text("legend.unused")
+            };
+            Color[] colors = {Color.YELLOW, Color.GREEN, Color.CYAN, Color.RED};
+            for (int i = 0; i < labels.length; i++) {
+                int rowY = y + 5 + i * rowHeight;
+                processor.setColor(colors[i]);
+                processor.fillOval(x + 7, rowY + 2, 9, 9);
+                processor.setColor(Color.WHITE);
+                processor.drawString(labels[i], x + 23, rowY + 11);
+            }
+        }
+
+        private void openAndSaveChartImage() {
+            if (chart.imageUri.isEmpty()) {
+                showError(text("error.chart.image.url"));
+                return;
+            }
+            JFileChooser chooser = saveChooser(text("chooser.save.chart"), "png",
+                    suggestedBaseName() + text("filename.chart.suffix") + ".png");
+            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            Path output = withExtension(chooser.getSelectedFile().toPath(), ".png");
+            if (!confirmOverwrite(output)) return;
+            status.setText(text("status.chart.downloading", chart.chartId));
+            new SwingWorker<byte[], Void>() {
+                @Override
+                protected byte[] doInBackground() throws Exception {
+                    return apiClient.downloadImage(chart.imageUri, language);
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        Files.write(output, get());
+                        openInDefaultViewer(output);
+                        status.setText(text("status.chart.saved", output));
+                    } catch (Exception exception) {
+                        Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+                        showError(text("error.chart.download.open", rootMessage(
+                                cause instanceof Exception ? (Exception) cause : exception)));
+                    }
+                }
+            }.execute();
+        }
+
+        private void openInDefaultViewer(Path imagePath) throws IOException {
+            if (!Desktop.isDesktopSupported()) {
+                throw new IOException(text("error.desktop.open.unsupported"));
+            }
+            Desktop desktop = Desktop.getDesktop();
+            if (!desktop.isSupported(Desktop.Action.OPEN)) {
+                throw new IOException(text("error.desktop.open.unsupported"));
+            }
+            desktop.open(imagePath.toFile());
+        }
+
+        private void copyChartId() {
+            copyTextToClipboard(chart.chartId, text("label.chart.id"));
+        }
+
+        private void copySelectedCell() {
+            int row = table.getSelectedRow();
+            int column = table.getSelectedColumn();
+            if (row < 0 || column < 0) return;
+            Object value = table.getValueAt(row, column);
+            int modelColumn = table.convertColumnIndexToModel(column);
+            copyTextToClipboard(value == null ? "" : value.toString(),
+                    table.getModel().getColumnName(modelColumn));
+        }
+
+        private void copyTextToClipboard(String value, String description) {
+            try {
+                Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .setContents(new StringSelection(value), null);
+                status.setText(text("status.clipboard.copied", description, value));
+            } catch (HeadlessException | IllegalStateException | SecurityException exception) {
+                showError(text("error.clipboard.copy", description, exception.getMessage()));
+            }
+        }
+
+        private String suggestedBaseName() {
+            String starName = safeFilePart(targetStarName());
+            String chartId = safeFilePart(chart.chartId);
+            if (starName.isEmpty()) starName = text("filename.star");
+            if (chartId.isEmpty()) chartId = text("filename.no.chart.id");
+            return starName + "_" + chartId;
+        }
+
+        private String targetStarName() {
+            for (VspStar star : stars) {
+                if (star.target) return star.name;
+            }
+            return "";
+        }
+
+        private static String safeFilePart(String value) {
+            if (value == null) return "";
+            return value.trim().replaceAll("[^\\p{L}\\p{N}._-]+", "_")
+                    .replaceAll("^[_\\.]+|[_\\.]+$", "");
+        }
+
+        private static JFileChooser saveChooser(String title, String extension, String suggestedName) {
+            JFileChooser chooser = newFileChooser();
+            chooser.setDialogTitle(title);
+            chooser.setFileFilter(new FileNameExtensionFilter(extension.toUpperCase(Locale.ROOT), extension));
+            chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), suggestedName));
+            return chooser;
+        }
+
+        private static JFileChooser newFileChooser() {
+            File directory = lastImageDirectory;
+            if (directory == null || !directory.isDirectory()) {
+                directory = new File(System.getProperty("user.home", "."));
+            }
+            return new JFileChooser(directory);
+        }
+
+        private static Path withExtension(Path path, String extension) {
+            return path.toString().toLowerCase(Locale.ROOT).endsWith(extension)
+                    ? path : path.resolveSibling(path.getFileName() + extension);
+        }
+
+        private boolean confirmOverwrite(Path output) {
+            if (!Files.exists(output)) return true;
+            return JOptionPane.showConfirmDialog(frame,
+                    text("overwrite.prompt", output),
+                    text("chooser.save.overwrite.title"),
+                    JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+        }
+
+        private static Overlay copyOverlay(ImagePlus source) {
+            return source == null || source.getOverlay() == null ? null : source.getOverlay().duplicate();
+        }
+
+        private void commitEdits() {
+            if (table.isEditing()) table.getCellEditor().stopCellEditing();
+        }
+
+        private void showError(String message) {
+            JOptionPane.showMessageDialog(frame, message,
+                    text("error.dialog.title"), JOptionPane.ERROR_MESSAGE);
+        }
+
+        private static String rootMessage(Exception exception) {
+            Throwable cause = exception.getCause();
+            return cause == null || cause.getMessage() == null ? exception.getMessage() : cause.getMessage();
+        }
+
+        private static void rememberImageDirectory(File directory) {
+            if (directory != null && directory.isDirectory()) {
+                lastImageDirectory = directory.getAbsoluteFile();
+            }
+        }
+    }
+
+    static final class StarTableModel extends AbstractTableModel {
+        private final List<VspStar> stars;
+        private final List<String> selectedBands;
+        private int commentColumn;
+        private PluginLanguage language;
+        private String[] columns;
+
+        StarTableModel(List<VspStar> stars, List<String> selectedBands, PluginLanguage language) {
+            this.stars = new ArrayList<>(stars);
+            this.selectedBands = new ArrayList<>(selectedBands);
+            this.language = language;
+            updateColumns();
+        }
+
+        private void updateColumns() {
+            List<String> headers = new ArrayList<>();
+            headers.add(language.get("table.active"));
+            headers.add(language.get("table.check"));
+            headers.add(language.get("table.type"));
+            headers.add(language.get("table.aij"));
+            headers.add(language.get("table.vsp.label"));
+            headers.add(language.get("table.auid"));
+            headers.add(language.get("table.ra"));
+            headers.add(language.get("table.dec"));
+            headers.add(language.get("table.v.mag"));
+            headers.add(language.get("table.v.error"));
+            headers.add(language.get("table.bv.index"));
+            for (String band : this.selectedBands) {
+                headers.add(language.get("table.band.mag", band));
+                headers.add(language.get("table.band.error", band));
+            }
+            this.commentColumn = headers.size();
+            headers.add(language.get("table.comment"));
+            this.columns = headers.toArray(new String[0]);
+        }
+
+        void setLanguage(PluginLanguage language) {
+            if (this.language == language) return;
+            this.language = language;
+            updateColumns();
+            fireTableStructureChanged();
+        }
+
+        int getCommentColumn() {
+            return commentColumn;
+        }
+
+        boolean hasComparisonStars() {
+            for (VspStar star : stars) {
+                if (!star.target) return true;
+            }
+            return false;
+        }
+
+        boolean areAllComparisonsSelected() {
+            boolean hasComparisons = false;
+            for (VspStar star : stars) {
+                if (star.target) continue;
+                hasComparisons = true;
+                if (!star.selected) return false;
+            }
+            return hasComparisons;
+        }
+
+        void setAllComparisonsSelected(boolean selected) {
+            boolean changed = false;
+            for (VspStar star : stars) {
+                if (star.target) continue;
+                if (star.selected != selected || (!selected && star.control)) changed = true;
+                star.selected = selected;
+                if (!selected) star.control = false;
+            }
+            if (changed && !stars.isEmpty()) fireTableRowsUpdated(0, stars.size() - 1);
+        }
+
+        @Override
+        public int getRowCount() {
+            return stars.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return columns.length;
+        }
+
+        @Override
+        public String getColumnName(int column) {
+            return columns[column];
+        }
+
+        @Override
+        public Class<?> getColumnClass(int column) {
+            return column == 0 || column == 1 ? Boolean.class : String.class;
+        }
+
+        @Override
+        public Object getValueAt(int rowIndex, int columnIndex) {
+            VspStar star = stars.get(rowIndex);
+            switch (columnIndex) {
+                case 0: return star.selected;
+                case 1: return star.control;
+                case 2: return star.target ? language.get("type.target")
+                        : !star.selected ? language.get("type.unused")
+                        : star.control ? language.get("type.check") : language.get("type.comp");
+                case 3: return aijLabel(rowIndex);
+                case 4: return star.target ? "" : star.displayLabel(rowIndex + 1);
+                case 5: return star.auid;
+                case 6: return RadecFileWriter.formatRa(star.raDegrees);
+                case 7: return RadecFileWriter.formatDec(star.decDegrees);
+                default:
+                    if (columnIndex == 8) return formatMagnitude(star.magnitudeForBand("V"));
+                    if (columnIndex == 9) return formatMagnitude(star.errorForBand("V"));
+                    if (columnIndex == 10) return formatMagnitude(star.magnitudeForBand("B-V"));
+                    if (columnIndex == commentColumn) return star.comment;
+                    if (columnIndex > 10 && columnIndex < commentColumn) {
+                        int bandOffset = columnIndex - 11;
+                        String band = selectedBands.get(bandOffset / 2);
+                        return formatMagnitude(bandOffset % 2 == 0
+                                ? star.magnitudeForBand(band) : star.errorForBand(band));
+                    }
+                    throw new IndexOutOfBoundsException("Column " + columnIndex);
+            }
+        }
+
+        private String aijLabel(int rowIndex) {
+            VspStar star = stars.get(rowIndex);
+            if (star.target) return "T1";
+            if (!star.selected) return "-";
+            int comparisonNumber = 2;
+            for (int i = 0; i < rowIndex; i++) {
+                VspStar preceding = stars.get(i);
+                if (!preceding.target && preceding.selected) comparisonNumber++;
+            }
+            return (star.control ? "T" : "C") + comparisonNumber;
+        }
+
+        private static String formatMagnitude(double magnitude) {
+            return Double.isFinite(magnitude) ? String.format(Locale.US, "%.3f", magnitude) : "";
+        }
+
+        @Override
+        public boolean isCellEditable(int rowIndex, int columnIndex) {
+            if (columnIndex == 0) return !stars.get(rowIndex).target;
+            if (columnIndex == 1) return !stars.get(rowIndex).target;
+            return columnIndex == commentColumn;
+        }
+
+        @Override
+        public void setValueAt(Object value, int rowIndex, int columnIndex) {
+            VspStar star = stars.get(rowIndex);
+            if (columnIndex == 0 && !star.target && value instanceof Boolean) {
+                star.selected = (Boolean) value;
+                if (!star.selected) star.control = false;
+                fireTableRowsUpdated(0, stars.size() - 1);
+                return;
+            } else if (columnIndex == 1 && !star.target && value instanceof Boolean) {
+                boolean selectedAsControl = (Boolean) value;
+                if (selectedAsControl) {
+                    for (VspStar candidate : stars) candidate.control = false;
+                    star.control = true;
+                    star.selected = true;
+                } else {
+                    star.control = false;
+                }
+                fireTableRowsUpdated(0, stars.size() - 1);
+                return;
+            } else if (columnIndex == commentColumn) {
+                star.comment = value == null ? "" : value.toString();
+            } else {
+                return;
+            }
+            fireTableCellUpdated(rowIndex, columnIndex);
+        }
+    }
+}

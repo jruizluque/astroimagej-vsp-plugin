@@ -1,0 +1,323 @@
+package ar.joaquin.aavso.vsp;
+
+import org.junit.Test;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+public class VspApiClientTest {
+    @Test
+    public void buildsChartOptionsForNewCharts() {
+        VspApiClient.ChartOptions options = new VspApiClient.ChartOptions(
+                300, "down", "left", "all", true, true, "binoc");
+
+        String parameters = VspApiClient.buildChartParameters(
+                "star=SS+Cyg&fov=60&maglimit=14.5", options);
+
+        assertTrue(parameters.contains("&resolution=300"));
+        assertTrue(parameters.contains("&north=down"));
+        assertTrue(parameters.contains("&east=left"));
+        assertTrue(parameters.contains("&other=all"));
+        assertTrue(parameters.contains("&dss=on"));
+        assertTrue(parameters.contains("&lines=True"));
+        assertTrue(parameters.contains("&special=binoc"));
+    }
+
+    @Test
+    public void sendsBlankOtherOptionAndOmitsDisabledFlags() {
+        VspApiClient.ChartOptions options = new VspApiClient.ChartOptions(
+                150, "up", "right", "", false, false, "");
+
+        String parameters = VspApiClient.buildChartParameters(
+                "star=SS+Cyg&fov=60&maglimit=14.5", options);
+
+        assertTrue(parameters.contains("&other="));
+        assertFalse(parameters.contains("&dss="));
+        assertFalse(parameters.contains("&lines="));
+        assertFalse(parameters.contains("&special="));
+        assertTrue(parameters.contains("&north=up"));
+        assertTrue(parameters.contains("&east=right"));
+    }
+
+    @Test
+    public void sendsAidForAidOtherVariablesOption() {
+        VspApiClient.ChartOptions options = new VspApiClient.ChartOptions(
+                150, "up", "right", "aid", false, false, "");
+
+        String parameters = VspApiClient.buildChartParameters("star=SS+Cyg", options);
+
+        assertTrue(parameters.contains("&other=aid"));
+    }
+
+    @Test
+    public void loadsUtf8LanguageCatalogsAndFormatsMessages() {
+        PluginLanguage spanish = PluginLanguage.forCode("es");
+
+        assertEquals("Español", spanish.toString());
+        assertEquals("Idioma", spanish.get("label.language"));
+        assertEquals("Consulta de VSP completada: 3 estrellas. Chart ID: X123",
+                spanish.get("status.query.complete", 3, "X123"));
+        assertTrue(PluginLanguage.available().contains(PluginLanguage.DEFAULT));
+    }
+
+    @Test
+    public void parsesSexagesimalCoordinatesIntoDegrees() {
+        assertEquals(325.6575, VspApiClient.readCoordinate("21:42:37.8", true), 0.000001);
+        assertEquals(325.6783333333, VspApiClient.readCoordinate("21:42:42.80", true), 0.000001);
+        assertEquals(-44.0783333333, VspApiClient.readCoordinate("-44:04:42", false), 0.000001);
+    }
+
+    @Test
+    public void parsesDecimalCoordinatesWithoutChangingUnits() {
+        assertEquals(120.25, VspApiClient.readCoordinate("120.25", true), 0.0);
+        assertEquals(-2.5, VspApiClient.readCoordinate("-2.5", false), 0.0);
+    }
+
+    @Test
+    public void rejectsOutOfRangeSexagesimalCoordinates() {
+        assertTrue(Double.isNaN(VspApiClient.readCoordinate("12:60:00", true)));
+        assertTrue(Double.isNaN(VspApiClient.readCoordinate("-91:00:00", false)));
+    }
+
+    @Test
+    public void writesIdentityForAllStarsAndKeepsExcludedCoordinatesCommented() {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, -0.0, Double.NaN, true, "");
+        VspStar included = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.3, false, "nearby");
+        VspStar excluded = new VspStar("AUID-C2", "AUID-C2", "43", 45.0, -10.0, 13.0, false, "blend");
+        excluded.selected = false;
+
+        String radec = RadecFileWriter.create(Arrays.asList(target, included, excluded));
+
+        assertTrue(radec.contains("# AUID: AUID-T | Label: T1\n"));
+        assertTrue(radec.contains("01:00:00.000,-00:00:00.000,0,1,99.999\n"));
+        assertTrue(radec.contains("# AUID: AUID-C1 | Label: 42\n"));
+        assertTrue(radec.contains("# Comparison AUID-C1: nearby\n"));
+        assertTrue(radec.contains("02:00:00.000,+10:00:00.000,1,1,12.300\n"));
+        assertTrue(radec.contains("# AUID: AUID-C2 | Label: 43\n"));
+        assertTrue(radec.contains("# EXCLUDED AUID-C2 (43)\n"));
+        assertTrue(radec.contains("# Comment: blend\n"));
+        assertTrue(radec.contains("# 03:00:00.000,-10:00:00.000,1,1,13.000\n"));
+    }
+
+    @Test
+    public void wrapsRoundedRightAscensionAtTwentyFourHours() {
+        assertEquals("00:00:00.000", RadecFileWriter.formatRa(359.999999));
+    }
+
+    @Test
+    public void parsesNestedJsonAndEscapedText() throws IOException {
+        Object parsed = VspApiClient.parseJson("{\"star\":\"A\\\"B\",\"photometry\":[{\"mag\":12.5},null]}");
+        Map<?, ?> object = (Map<?, ?>) parsed;
+        assertEquals("A\"B", object.get("star"));
+        List<?> photometry = (List<?>) object.get("photometry");
+        assertEquals(12.5, (Double) ((Map<?, ?>) photometry.get(0)).get("mag"), 0.0);
+        assertEquals(null, photometry.get(1));
+    }
+
+    @Test
+    public void preservesChartIdAndImageUriFromApiResponse() throws IOException {
+        Map<?, ?> response = (Map<?, ?>) VspApiClient.parseJson(
+                "{\"chartid\":\"X15223Z\",\"image_uri\":\"https://www.aavso.org/chart.png\"}");
+        VspChart chart = VspApiClient.chartFromResponse(response,
+                Arrays.asList(new VspStar("V123", "AUID-T", "T1", 15.0, -0.0,
+                        Double.NaN, true, "")));
+
+        assertEquals("X15223Z", chart.chartId);
+        assertEquals("https://www.aavso.org/chart.png", chart.imageUri);
+    }
+
+    @Test
+    public void parsesSelectedBandMagnitudes() throws IOException {
+        List<?> rawBands = (List<?>) VspApiClient.parseJson(
+                "[{\"band\":\"V\",\"mag\":12.4,\"error\":0.02},"
+                        + "{\"band\":\"B\",\"mag\":13.1,\"error\":0.03},"
+                        + "{\"band\":\"Rc\",\"mag\":11.8,\"error\":0.04}]");
+        VspStar star = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.4, false, "");
+        star.bandMagnitudes.putAll(VspApiClient.parseBandMagnitudes(rawBands));
+        star.bandErrors.putAll(VspApiClient.parseBandErrors(rawBands));
+
+        assertEquals(12.4, star.magnitudeForBand("V"), 0.0);
+        assertEquals(0.02, star.errorForBand("V"), 0.0);
+        assertEquals(13.1, star.magnitudeForBand("B"), 0.0);
+        assertEquals(0.03, star.errorForBand("B"), 0.0);
+        assertEquals(0.7, star.magnitudeForBand("B-V"), 0.000001);
+        assertEquals(11.8, star.magnitudeForBand("Rc"), 0.0);
+    }
+
+    @Test
+    public void tableAssignsAijComparisonLabelsOnlyToSelectedStars() {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, -0.0, Double.NaN, true, "");
+        VspStar firstComparison = new VspStar("C1", "AUID-C1", "86", 30.0, 10.0, 12.4, false, "");
+        firstComparison.bandMagnitudes.put("B", 13.1);
+        firstComparison.bandMagnitudes.put("V", 12.4);
+        firstComparison.bandErrors.put("B", 0.03);
+        firstComparison.bandErrors.put("V", 0.02);
+        VspStar excluded = new VspStar("C2", "AUID-C2", "96", 45.0, -10.0, 13.0, false, "");
+        excluded.selected = false;
+        VspStar nextComparison = new VspStar("C3", "AUID-C3", "98", 60.0, -5.0, 14.0, false, "");
+
+        AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
+                Arrays.asList(target, firstComparison, excluded, nextComparison), Arrays.asList("B"),
+                PluginLanguage.forCode("en"));
+
+        assertEquals("Target", table.getValueAt(0, 2));
+        assertEquals("", table.getValueAt(0, 4));
+        assertEquals("T1", table.getValueAt(0, 3));
+        assertEquals("C2", table.getValueAt(1, 3));
+        assertEquals("-", table.getValueAt(2, 3));
+        assertEquals("Unused", table.getValueAt(2, 2));
+        assertEquals("C3", table.getValueAt(3, 3));
+        assertEquals("0.020", table.getValueAt(1, 9));
+        assertEquals("0.700", table.getValueAt(1, 10));
+        assertEquals("13.100", table.getValueAt(1, 11));
+        assertEquals("0.030", table.getValueAt(1, 12));
+
+        table.setLanguage(PluginLanguage.forCode("es"));
+        assertEquals("Tipo", table.getColumnName(2));
+        assertEquals("Objetivo", table.getValueAt(0, 2));
+        assertEquals("Sin usar", table.getValueAt(2, 2));
+    }
+
+    @Test
+    public void selectsAndDeselectsAllComparisonStarsWithoutChangingTheTarget() {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, 0.0, 12.0, true, "");
+        VspStar control = new VspStar("C1", "AUID-C1", "86", 30.0, 10.0, 12.4, false, "");
+        control.control = true;
+        VspStar comparison = new VspStar("C2", "AUID-C2", "96", 45.0, -10.0, 13.0, false, "");
+        comparison.selected = false;
+        AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
+                Arrays.asList(target, control, comparison), Arrays.<String>asList(), PluginLanguage.DEFAULT);
+
+        assertTrue(table.hasComparisonStars());
+        assertFalse(table.areAllComparisonsSelected());
+        table.setAllComparisonsSelected(true);
+        assertTrue(table.areAllComparisonsSelected());
+        assertTrue(target.selected);
+        assertTrue(control.selected);
+        assertTrue(control.control);
+        assertTrue(comparison.selected);
+
+        table.setAllComparisonsSelected(false);
+        assertFalse(table.areAllComparisonsSelected());
+        assertTrue(target.selected);
+        assertFalse(control.selected);
+        assertFalse(control.control);
+        assertFalse(comparison.selected);
+    }
+
+    @Test
+    public void retainsPhotometryWhenTargetAlsoAppearsInChartBands() {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, -0.0, Double.NaN, true, "");
+        VspStar photometry = new VspStar("V123", "AUID-T", "1", 15.0, -0.0, 12.4, false, "");
+        photometry.bandMagnitudes.put("V", 12.4);
+        photometry.bandMagnitudes.put("B", 13.1);
+        photometry.bandErrors.put("V", 0.02);
+
+        List<VspStar> merged = VspApiClient.mergeTargetAndComparisons(
+                target, Arrays.asList(photometry));
+
+        assertEquals(1, merged.size());
+        assertEquals(12.4, target.magnitudeForBand("V"), 0.0);
+        assertEquals(0.02, target.errorForBand("V"), 0.0);
+    }
+
+    @Test
+    public void writesChartIdAndControlStarToRadecComments() {
+        VspStar control = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.3, false, "");
+        control.control = true;
+
+        String radec = RadecFileWriter.create(Arrays.asList(control), "X15223Z");
+
+        assertTrue(radec.contains("# Chart ID: X15223Z\n"));
+        assertTrue(radec.contains("# CONTROL AUID-C1 (42)\n"));
+        assertTrue(radec.contains("02:00:00.000,+10:00:00.000,0,1,12.300\n"));
+    }
+
+    @Test
+    public void reloadsGeneratedRadecWithIdentityControlAndInactiveCoordinates() throws IOException {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, -0.0, Double.NaN, true, "");
+        VspStar control = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.3, false, "check");
+        control.control = true;
+        control.bandMagnitudes.put("B", 13.1);
+        control.bandMagnitudes.put("V", 12.3);
+        control.bandErrors.put("B", 0.03);
+        control.bandErrors.put("V", 0.02);
+        control.bandMagnitudes.put("B-V", 0.7);
+        VspStar excluded = new VspStar("AUID-C2", "AUID-C2", "43", 45.0, -10.0, 13.0, false, "blend");
+        excluded.selected = false;
+        String imageUri = "https://www.aavso.org/chart.png?format=plot";
+        String text = RadecFileWriter.create(Arrays.asList(target, control, excluded),
+                "X15223Z", imageUri);
+
+        VspChart chart = VspRadecReader.parse(text);
+
+        assertEquals("X15223Z", chart.chartId);
+        assertEquals(imageUri, chart.imageUri);
+        assertEquals(3, chart.stars.size());
+        assertEquals("V123", chart.stars.get(0).name);
+        assertEquals("AUID-C1", chart.stars.get(1).auid);
+        assertEquals("42", chart.stars.get(1).label);
+        assertTrue(chart.stars.get(1).control);
+        assertFalse(chart.stars.get(1).target);
+        assertEquals(0.7, chart.stars.get(1).magnitudeForBand("B-V"), 0.000001);
+        assertEquals(13.1, chart.stars.get(1).magnitudeForBand("B"), 0.0);
+        assertEquals(0.03, chart.stars.get(1).errorForBand("B"), 0.0);
+        assertEquals(0.02, chart.stars.get(1).errorForBand("V"), 0.0);
+        AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
+                chart.stars, Arrays.<String>asList(), PluginLanguage.DEFAULT);
+        assertEquals("0.020", table.getValueAt(1, 9));
+        assertEquals("0.700", table.getValueAt(1, 10));
+        assertFalse(chart.stars.get(2).selected);
+        assertEquals(45.0, chart.stars.get(2).raDegrees, 0.000001);
+        assertEquals(-10.0, chart.stars.get(2).decDegrees, 0.000001);
+        assertEquals("blend", chart.stars.get(2).comment);
+    }
+
+    @Test
+    public void reloadsLegacyRadecNameFromGeneratedFilename() throws IOException {
+        String legacyRadec = "# Chart ID: X15223Z\n"
+                + "# AUID: AUID-T | Label: T1\n"
+                + "01:00:00.000,+10:00:00.000,0,1,99.999\n";
+        Path directory = Files.createTempDirectory("vsp-radec-test");
+        Path file = directory.resolve("V123_X15223Z.radec");
+        try {
+            Files.write(file, legacyRadec.getBytes(StandardCharsets.UTF_8));
+
+            VspChart chart = VspRadecReader.read(file);
+
+            assertEquals("V123", chart.stars.get(0).name);
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    @Test
+    public void controlStarKeepsItsComparisonNumberWithTLabel() {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, -0.0, Double.NaN, true, "");
+        VspStar control = new VspStar("C1", "AUID-C1", "86", 30.0, 10.0, 12.4, false, "");
+        control.control = true;
+        VspStar nextComparison = new VspStar("C2", "AUID-C2", "96", 45.0, -10.0, 13.0, false, "");
+
+        AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
+                Arrays.asList(target, control, nextComparison), Arrays.<String>asList(),
+                PluginLanguage.DEFAULT);
+
+        assertEquals("T2", table.getValueAt(1, 3));
+        assertEquals("C3", table.getValueAt(2, 3));
+    }
+
+    @Test(expected = IOException.class)
+    public void rejectsMalformedJson() throws IOException {
+        VspApiClient.parseJson("{\"star\":}");
+    }
+}
