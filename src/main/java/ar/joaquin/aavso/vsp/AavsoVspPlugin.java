@@ -100,26 +100,70 @@ public class AavsoVspPlugin implements PlugIn {
             @Override
             protected void done() {
                 try {
-                    VspChart chart = get();
-                    if (chart.stars.isEmpty()) {
-                        throw new IOException(query.language.get("error.no.stars"));
-                    }
-                    new StarWorkspace(chart, WindowManager.getCurrentImage(), apiClient,
-                            query.selectedBands, query.language).show();
-                    IJ.showStatus(query.language.get(
-                            "status.query.complete", chart.stars.size(), chart.chartId));
+                    finishQuery(get(), query);
                 } catch (Exception exception) {
-                    Throwable cause = exception.getCause() == null ? exception : exception.getCause();
-                    IJ.showStatus("");
-                    String title = query.radecPath == null
-                            ? query.language.get("error.title.query")
-                            : query.language.get("error.title.radec");
-                    IJ.error(title,
-                            cause.getMessage() == null
-                            ? cause.toString() : cause.getMessage());
+                    showQueryError(exception, query);
                 }
             }
         }.execute();
+    }
+
+    private void finishQuery(VspChart chart, Query query) throws IOException {
+        if (query.mode == 2 && !chart.hasTarget()) {
+            String targetName = requestChartTargetName(query);
+            if (targetName == null) {
+                IJ.showStatus("");
+                return;
+            }
+            IJ.showStatus(query.language.get("status.resolving.target", targetName));
+            new SwingWorker<VspChart, Void>() {
+                @Override
+                protected VspChart doInBackground() throws Exception {
+                    return apiClient.resolveChartIdTarget(chart, targetName, query.language);
+                }
+
+                @Override
+                protected void done() {
+                    try {
+                        showWorkspace(get(), query);
+                    } catch (Exception exception) {
+                        showQueryError(exception, query);
+                    }
+                }
+            }.execute();
+            return;
+        }
+        showWorkspace(chart, query);
+    }
+
+    private static String requestChartTargetName(Query query) {
+        while (true) {
+            String targetName = JOptionPane.showInputDialog(IJ.getInstance(),
+                    query.language.get("prompt.chart.target", query.chartId),
+                    query.language.get("dialog.title.target"), JOptionPane.QUESTION_MESSAGE);
+            if (targetName == null) return null;
+            if (!targetName.trim().isEmpty()) return targetName.trim();
+            JOptionPane.showMessageDialog(IJ.getInstance(), query.language.get("error.enter.target"),
+                    query.language.get("dialog.title.target"), JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private void showWorkspace(VspChart chart, Query query) throws IOException {
+        if (chart.stars.isEmpty()) {
+            throw new IOException(query.language.get("error.no.stars"));
+        }
+        new StarWorkspace(chart, WindowManager.getCurrentImage(), apiClient,
+                query.selectedBands, query.language).show();
+        IJ.showStatus(query.language.get("status.query.complete", chart.stars.size(), chart.chartId));
+    }
+
+    private static void showQueryError(Exception exception, Query query) {
+        Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+        IJ.showStatus("");
+        String title = query.radecPath == null
+                ? query.language.get("error.title.query")
+                : query.language.get("error.title.radec");
+        IJ.error(title, cause.getMessage() == null ? cause.toString() : cause.getMessage());
     }
 
     private static Query showQueryDialog() {
@@ -723,26 +767,41 @@ public class AavsoVspPlugin implements PlugIn {
         private void addMarker(Overlay overlay, VspStar star, double x, double y, int rowIndex) {
             Color color = star.target ? Color.YELLOW
                     : star.control ? Color.CYAN : star.selected ? Color.GREEN : Color.RED;
-            double radius = star.target ? 14.0 : 10.0;
+            double scale = annotationScale();
+            double radius = (star.target ? 14.0 : 10.0) * scale;
             Roi marker = new OvalRoi(x - radius, y - radius, radius * 2, radius * 2);
             marker.setStrokeColor(color);
-            marker.setStrokeWidth(2.5);
+            marker.setStrokeWidth(2.5 * scale);
             overlay.add(marker);
             Object vspLabel = tableModel.getValueAt(rowIndex, VSP_LABEL);
             String labelText = vspLabel == null ? "" : vspLabel.toString();
             if (labelText.isEmpty()) return;
-            int fontSize = 16;
+            int fontSize = scaledPixels(16, scale);
             int estimatedWidth = (int) Math.ceil(labelText.length() * fontSize * 0.62);
-            int labelX = (int) Math.round(x + radius + 4);
+            int labelX = (int) Math.round(x + radius + 4 * scale);
             if (labelX + estimatedWidth >= image.getWidth()) {
-                labelX = (int) Math.round(x - radius - estimatedWidth - 4);
+                labelX = (int) Math.round(x - radius - estimatedWidth - 4 * scale);
             }
-            int labelY = (int) Math.round(y - 8);
-            if (labelY < 0) labelY = (int) Math.round(y + radius + 3);
+            labelX = Math.max(0, Math.min(labelX, image.getWidth() - estimatedWidth));
+            int labelY = (int) Math.round(y - 8 * scale);
+            if (labelY < 0) labelY = (int) Math.round(y + radius + 3 * scale);
+            labelY = Math.max(0, Math.min(labelY, image.getHeight() - fontSize));
             TextRoi label = new TextRoi(labelX, labelY, labelText,
                     new Font(Font.SANS_SERIF, Font.BOLD, fontSize));
             label.setStrokeColor(color);
             overlay.add(label);
+        }
+
+        private double annotationScale() {
+            return annotationScale(image.getWidth(), image.getHeight());
+        }
+
+        private static double annotationScale(int width, int height) {
+            return Math.max(1.0, Math.sqrt(Math.max(width, height) / 512.0));
+        }
+
+        private static int scaledPixels(int pixels, double scale) {
+            return Math.max(1, (int) Math.round(pixels * scale));
         }
 
         private double[] skyToPixel(double raDegrees, double decDegrees) throws Exception {
@@ -887,16 +946,18 @@ public class AavsoVspPlugin implements PlugIn {
 
         private void drawPngLegend(ImagePlus flattened) {
             ImageProcessor processor = flattened.getProcessor();
-            int panelWidth = 112;
-            int rowHeight = 17;
-            int panelHeight = rowHeight * 4 + 8;
-            int x = flattened.getWidth() >= panelWidth + 16 ? 8 : 0;
-            int y = flattened.getHeight() >= panelHeight + 16 ? 8 : 0;
+            double scale = annotationScale(flattened.getWidth(), flattened.getHeight());
+            int margin = scaledPixels(8, scale);
+            int panelWidth = scaledPixels(112, scale);
+            int rowHeight = scaledPixels(17, scale);
+            int panelHeight = rowHeight * 4 + margin;
+            int x = flattened.getWidth() >= panelWidth + margin * 2 ? margin : 0;
+            int y = flattened.getHeight() >= panelHeight + margin * 2 ? margin : 0;
             processor.setColor(Color.BLACK);
             processor.fillRect(x, y, panelWidth, panelHeight);
             processor.setColor(Color.WHITE);
             processor.drawRect(x, y, panelWidth - 1, panelHeight - 1);
-            processor.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 12));
+            processor.setFont(new Font(Font.SANS_SERIF, Font.BOLD, scaledPixels(12, scale)));
 
             String[] labels = {
                     text("legend.target"), text("legend.comp"),
@@ -904,11 +965,13 @@ public class AavsoVspPlugin implements PlugIn {
             };
             Color[] colors = {Color.YELLOW, Color.GREEN, Color.CYAN, Color.RED};
             for (int i = 0; i < labels.length; i++) {
-                int rowY = y + 5 + i * rowHeight;
+                int rowY = y + scaledPixels(5, scale) + i * rowHeight;
                 processor.setColor(colors[i]);
-                processor.fillOval(x + 7, rowY + 2, 9, 9);
+                processor.fillOval(x + scaledPixels(7, scale), rowY + scaledPixels(2, scale),
+                        scaledPixels(9, scale), scaledPixels(9, scale));
                 processor.setColor(Color.WHITE);
-                processor.drawString(labels[i], x + 23, rowY + 11);
+                processor.drawString(labels[i], x + scaledPixels(23, scale),
+                        rowY + scaledPixels(11, scale));
             }
         }
 
@@ -1150,7 +1213,7 @@ public class AavsoVspPlugin implements PlugIn {
                         : !star.selected ? language.get("type.unused")
                         : star.control ? language.get("type.check") : language.get("type.comp");
                 case 3: return aijLabel(rowIndex);
-                case 4: return star.target ? "" : star.displayLabel(rowIndex + 1);
+                case 4: return star.target ? star.name : star.displayLabel(rowIndex + 1);
                 case 5: return star.auid;
                 case 6: return RadecFileWriter.formatRa(star.raDegrees);
                 case 7: return RadecFileWriter.formatDec(star.decDegrees);

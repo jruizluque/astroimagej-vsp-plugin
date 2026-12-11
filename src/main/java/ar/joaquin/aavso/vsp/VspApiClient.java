@@ -54,7 +54,7 @@ final class VspApiClient {
         Map<String, Object> response = getChart(
                 buildChartParameters("star=" + encode(starName) + "&fov=" + fov
                         + "&maglimit=" + magnitudeLimit, options), language);
-        VspStar target = targetFromChart(response, starName, language);
+        VspStar target = targetFromChart(response, targetNameFromChart(response, starName), language);
         return chartFromResponse(response, mergeTargetAndComparisons(target, parseComparisons(response)));
     }
 
@@ -86,7 +86,7 @@ final class VspApiClient {
                 buildChartParameters("star=" + encode(targetName) + "&fov=" + fov
                         + "&maglimit=" + magnitudeLimit, options),
                 language);
-        VspStar target = targetFromChart(targetChart, targetName, language);
+        VspStar target = targetFromChart(targetChart, targetNameFromChart(targetChart, targetName), language);
         return chartFromResponse(field, mergeTargetAndComparisons(target, parseComparisons(field)));
     }
 
@@ -99,10 +99,27 @@ final class VspApiClient {
             throw new IOException(language.get("error.api.chart.id"));
         }
         Map<String, Object> response = getChartById(chartId, language);
-        String targetName = stringValue(response.get("star"));
-        VspStar target = targetFromChart(response, targetName.isEmpty() ? "Chart " + chartId : targetName,
-                language);
-        return chartFromResponse(response, mergeTargetAndComparisons(target, parseComparisons(response)));
+        return chartFromChartIdResponse(response, chartId);
+    }
+
+    VspChart resolveChartIdTarget(VspChart chart, String targetName,
+                                  PluginLanguage language) throws IOException {
+        VspChart targetChart = queryByName(targetName, 30.0, 16.5, ChartOptions.defaults(), language);
+        VspStar target = targetChart.stars.get(0);
+        List<VspStar> comparisons = new ArrayList<>();
+        for (VspStar star : chart.stars) {
+            if (!star.target) comparisons.add(star);
+        }
+        return new VspChart(chart.chartId, chart.imageUri, mergeTargetAndComparisons(target, comparisons));
+    }
+
+    static VspChart chartFromChartIdResponse(Map<String, Object> response, String chartId)
+            throws IOException {
+        VspStar target = targetFromChartIfPresent(response,
+                targetNameFromChart(response, "Chart " + chartId));
+        List<VspStar> stars = parseComparisons(response);
+        if (target != null) stars = mergeTargetAndComparisons(target, stars);
+        return chartFromResponse(response, stars);
     }
 
     byte[] downloadImage(String imageUri) throws IOException {
@@ -235,14 +252,25 @@ final class VspApiClient {
 
     private static VspStar targetFromChart(Map<String, Object> chart, String targetName,
                                            PluginLanguage language) throws IOException {
+        VspStar target = targetFromChartIfPresent(chart, targetName);
+        if (target == null) {
+            throw new IOException(language.get("error.api.target", targetName));
+        }
+        return target;
+    }
+
+    private static VspStar targetFromChartIfPresent(Map<String, Object> chart, String targetName) {
         double ra = readCoordinate(chart.get("ra"), true);
         double dec = readCoordinate(chart.get("dec"), false);
         String auid = stringValue(chart.get("auid"));
         if (!Double.isFinite(ra) || ra < 0.0 || ra >= 360.0 || !Double.isFinite(dec)
-                || dec < -90.0 || dec > 90.0 || auid.isEmpty()) {
-            throw new IOException(language.get("error.api.target", targetName));
-        }
+                || dec < -90.0 || dec > 90.0 || auid.isEmpty()) return null;
         return new VspStar(targetName, auid, "T1", ra, dec, Double.NaN, true, "");
+    }
+
+    private static String targetNameFromChart(Map<String, Object> chart, String fallback) {
+        String targetName = stringValue(chart.get("star"));
+        return targetName.isEmpty() ? fallback : targetName;
     }
 
     static VspChart chartFromResponse(Map<?, ?> response, List<VspStar> stars) {

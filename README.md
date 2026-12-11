@@ -5,7 +5,7 @@ ImageJ/AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/
 ## Features
 
 - Choose a configured language in the query dialog; the workspace, table, messages, and PNG legend follow the selection. English and Spanish are included, with English selected by default.
-- Query by star name, RA/Dec, or Chart ID. Fields that do not apply to the selected mode are disabled.
+- Query by star name, RA/Dec, or Chart ID. If a Chart ID response omits the target's coordinates or AUID, the plugin asks for the target's name, designation, or AUID and resolves it separately. Fields that do not apply to the selected mode are disabled.
 - The initial form always includes V and lets you choose additional bands: U, B, Rc, Ic, J, H, K, P, Z, SG, SU, SR, SI, Y. Selected bands appear as magnitude columns in the table. VSP returns all available bands together and does not document a query parameter for limiting them.
 - Name searches accept the star's name, designation, or AUID.
 - The table displays RA in hours:minutes:seconds and Dec in degrees:minutes:seconds. The initial limiting magnitude is 16.5.
@@ -59,7 +59,7 @@ Plugin Java de ImageJ/AstroImageJ para consultar la API REST de AAVSO VSP, crear
 ## Funciones
 
 - Seleccione un idioma configurado en el formulario de consulta; la ventana de trabajo, la tabla, los mensajes y la leyenda del PNG usan el idioma elegido. Se incluyen inglés y español, con inglés como idioma predeterminado.
-- Consulta por nombre, por RA/Dec o por Chart ID. Los campos que no corresponden al modo elegido quedan deshabilitados.
+- Consulta por nombre, por RA/Dec o por Chart ID. Si la respuesta de un Chart ID no incluye las coordenadas o el AUID del objetivo, el plugin solicita su nombre, designación o AUID y lo resuelve por separado. Los campos que no corresponden al modo elegido quedan deshabilitados.
 - En el formulario inicial mantiene V incluido y permite elegir bandas adicionales: U, B, Rc, Ic, J, H, K, P, Z, SG, SU, SR, SI, Y. Se muestran como columnas de magnitud en la tabla. VSP devuelve las bandas disponibles juntas y no documenta un parámetro de consulta para limitarlas.
 - La búsqueda por nombre admite el nombre, la designación o el AUID de la estrella.
 - La tabla presenta RA en horas:minutos:segundos y Dec en grados:minutos:segundos; la magnitud límite inicial es 16.5.

@@ -13,4 +13,11 @@ final class VspChart {
         this.imageUri = imageUri == null ? "" : imageUri.trim();
         this.stars = new ArrayList<>(stars);
     }
+
+    boolean hasTarget() {
+        for (VspStar star : stars) {
+            if (star.target) return true;
+        }
+        return false;
+    }
 }

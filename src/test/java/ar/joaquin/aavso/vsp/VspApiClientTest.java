@@ -136,6 +136,36 @@ public class VspApiClientTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    public void keepsChartComparisonsWhenApiResponseDoesNotIdentifyTarget() throws IOException {
+        Map<String, Object> response = (Map<String, Object>) VspApiClient.parseJson(
+                "{\"chartid\":\"X43488DTJ\",\"image_uri\":\"https://www.aavso.org/chart.png\","
+                        + "\"photometry\":[{\"ra\":\"12:00:00\",\"dec\":\"+20:00:00\","
+                        + "\"auid\":\"AUID-C1\",\"label\":\"42\"}]}");
+
+        VspChart chart = VspApiClient.chartFromChartIdResponse(response, "X43488DTJ");
+
+        assertEquals("X43488DTJ", chart.chartId);
+        assertEquals("https://www.aavso.org/chart.png", chart.imageUri);
+        assertFalse(chart.hasTarget());
+        assertEquals(1, chart.stars.size());
+        assertEquals("AUID-C1", chart.stars.get(0).auid);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void keepsApiTargetWhenChartIdResponseIdentifiesIt() throws IOException {
+        Map<String, Object> response = (Map<String, Object>) VspApiClient.parseJson(
+                "{\"chartid\":\"X43488DTJ\",\"star\":\"V123\",\"auid\":\"AUID-T\","
+                        + "\"ra\":\"12:00:00\",\"dec\":\"+20:00:00\"}");
+
+        VspChart chart = VspApiClient.chartFromChartIdResponse(response, "X43488DTJ");
+
+        assertTrue(chart.hasTarget());
+        assertEquals("AUID-T", chart.stars.get(0).auid);
+    }
+
+    @Test
     public void parsesSelectedBandMagnitudes() throws IOException {
         List<?> rawBands = (List<?>) VspApiClient.parseJson(
                 "[{\"band\":\"V\",\"mag\":12.4,\"error\":0.02},"
@@ -170,7 +200,7 @@ public class VspApiClientTest {
                 PluginLanguage.forCode("en"));
 
         assertEquals("Target", table.getValueAt(0, 2));
-        assertEquals("", table.getValueAt(0, 4));
+        assertEquals("V123", table.getValueAt(0, 4));
         assertEquals("T1", table.getValueAt(0, 3));
         assertEquals("C2", table.getValueAt(1, 3));
         assertEquals("-", table.getValueAt(2, 3));
