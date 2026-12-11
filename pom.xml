@@ -8,6 +8,7 @@
     <version>0.1.0</version>
     <name>AAVSO VSP for AstroImageJ</name>
     <description>Query AAVSO VSP, manage comparison stars, and create AIJ RA/Dec lists.</description>
+    <url>https://github.com/jruizluque/astroimagej-vsp-plugin</url>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -30,7 +31,7 @@
     </dependencies>
 
     <build>
-        <finalName>AAVSO_VSP-${project.version}</finalName>
+        <finalName>astroimagej-vsp-plugin-v${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
