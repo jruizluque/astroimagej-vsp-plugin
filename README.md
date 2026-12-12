@@ -23,39 +23,37 @@ AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/Dec ape
 - The Chart ID and check star are identified in comments in the `.radec` file. The check star is written as `0` in the third column, restored as a check comparison star, and highlighted in the PNG.
 - When importing RADEC, convert the image to an AstroImageJ window if it is not one already.
 - Each star's AUID and label are included in RADEC comments. Coordinates for disabled stars are also saved as comments so they can be re-enabled manually; AIJ ignores them when importing the file.
-- Check for a newer plugin release from the version link in the query dialog footer.
+- Check for a newer plugin release using **Check for updates** in the query dialog footer.
 
 ## Adding a language
 
-The UTF-8 text catalogs are in `src/main/resources/org/aavso/vsp/i18n/`. Add a language code and display name to `languages.properties`, then add a `messages_<code>.properties` catalog using the keys in `messages_en.properties`. Missing translations fall back to English.
+The UTF-8 text catalogs are in `src/main/resources/ar/joaquin/aij/vsp/i18n/`. Add a language code and display name to `languages.properties`, then add a `messages_<code>.properties` catalog using the keys in `messages_en.properties`. Missing translations fall back to English.
 
 ## Build
 
-JDK 21 and Maven are required to build the plugin. The resulting JAR remains compatible with Java 8. On this machine, Maven defaults to Java 25, which no longer supports `--release 8`; select JDK 21 before building:
+Requirements: JDK 25 or newer and Maven. From the project directory, run:
 
-```sh
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-export PATH="$JAVA_HOME/bin:$PATH"
-mvn clean test package
+```bash
+mvn clean package
 ```
 
-On other systems, set `JAVA_HOME` to the path of your JDK 21 installation. The JAR is generated at `target/AAVSO_VSP-1.0.0.jar`. Its name includes the underscore required by AstroImageJ when scanning plugin JARs.
+Maven runs the tests as part of the build. The JAR is created at `target/astroimagej_vsp_plugin.jar` and requires Java 25 or newer.
 
 ## Install in AstroImageJ
 
-1. Copy the JAR to AstroImageJ's `plugins` folder.
-2. Restart AstroImageJ. The command will appear under **Plugins > AAVSO VSP**.
-3. Open an image with WCS in AstroImageJ before applying RADEC or saving an annotated PNG. The plugin no longer provides buttons to open individual images or image sequences.
+1. Download the latest JAR from [Releases](https://github.com/jruizluque/astroimagej-vsp-plugin/releases).
+2. Copy it to AstroImageJ's `plugins` folder and restart AstroImageJ. The command will appear under **Plugins > AAVSO VSP Query**.
+3. Open an image with WCS in AstroImageJ before applying RADEC or saving an annotated PNG.
 4. Use **Download Chart Image** to save and open the official PNG published at `image_uri`.
 5. Suggested RADEC and PNG filenames include the star name and Chart ID.
 
-The query requires a connection to `https://apps.aavso.org/vsp/api/chart/` (the historical example domain redirects here). Coordinate searches send the position in decimal degrees; sexagesimal coordinates are also accepted in the form fields. If VSP cannot resolve the target star by name, the query reports this and does not mark an assumed position as `T1`.
+The query requires a connection to `https://apps.aavso.org/vsp/api/chart/`. Coordinate searches send the position in decimal degrees; sexagesimal coordinates are also accepted in the form fields. If VSP cannot resolve the target star by name, the query reports this and does not mark an assumed position as `T1`.
 
 ---
 
 # AAVSO VSP para AstroImageJ
 
-Plugin Java de ImageJ/AstroImageJ para consultar la API REST de AAVSO VSP, crear aperturas RA/Dec y guardar una imagen PNG anotada.
+Plugin Java de AstroImageJ para consultar la API REST de AAVSO VSP, crear aperturas RA/Dec y guardar una imagen PNG anotada.
 
 ## Funciones
 
@@ -78,30 +76,28 @@ Plugin Java de ImageJ/AstroImageJ para consultar la API REST de AAVSO VSP, crear
 - El Chart ID y la estrella de control quedan identificados en los comentarios del archivo `.radec`; la estrella de control se escribe con `0` en la tercera columna, se restaura como comparación de control y también se resalta en el PNG.
 - Al importar RADEC, convierte la imagen a una ventana AstroImageJ si todavía no lo está.
 - Cada estrella incluye AUID y etiqueta en comentarios del RADEC. Las coordenadas de las estrellas desactivadas también se guardan comentadas para permitir reactivarlas manualmente; AIJ las ignora al importar.
-- Permite buscar una versión nueva del plugin desde el enlace de versión en el pie del diálogo de consulta.
+- Permite buscar una versión nueva del plugin con **Buscar actualizaciones** en el pie del diálogo de consulta.
 
 ## Agregar un idioma
 
-Los catálogos de texto UTF-8 están en `src/main/resources/org/aavso/vsp/i18n/`. Agregue el código y el nombre visible del idioma en `languages.properties`, y luego cree un catálogo `messages_<código>.properties` con las claves de `messages_en.properties`. Las traducciones faltantes usan el texto en inglés.
+Los catálogos de texto UTF-8 están en `src/main/resources/ar/joaquin/aij/vsp/i18n/`. Agregue el código y el nombre visible del idioma en `languages.properties`, y luego cree un catálogo `messages_<código>.properties` con las claves de `messages_en.properties`. Las traducciones faltantes usan el texto en inglés.
 
 ## Compilar
 
-Se requiere JDK 21 y Maven para compilar. El JAR resultante mantiene compatibilidad con Java 8. En esta máquina, Maven usa Java 25 por defecto, que ya no admite `--release 8`; configure JDK 21 antes de compilar:
+Se requiere JDK 25 o posterior y Maven. Desde el directorio del proyecto, ejecute:
 
-```sh
-export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-export PATH="$JAVA_HOME/bin:$PATH"
-mvn clean test package
+```bash
+mvn clean package
 ```
 
-En otros sistemas, establezca `JAVA_HOME` en la ruta de su instalación de JDK 21. El JAR se genera en `target/AAVSO_VSP-1.0.0.jar`. El nombre incluye el guion bajo que AstroImageJ requiere para escanear plugins JAR.
+Maven ejecuta las pruebas durante la compilación. El JAR se genera en `target/astroimagej_vsp_plugin.jar` y requiere Java 25 o posterior.
 
 ## Instalar en AstroImageJ
 
-1. Copie el JAR a la carpeta `plugins` de AstroImageJ.
-2. Reinicie AstroImageJ. El comando aparecerá como **Plugins > AAVSO VSP**.
-3. Abra una imagen con WCS en AstroImageJ antes de aplicar RADEC o guardar un PNG anotado. El plugin ya no ofrece botones para abrir imágenes individuales ni secuencias.
+1. Descargue el JAR más reciente desde [Releases](https://github.com/jruizluque/astroimagej-vsp-plugin/releases).
+2. Cópielo a la carpeta `plugins` de AstroImageJ y reinicie AstroImageJ. El comando aparecerá como **Plugins > AAVSO VSP Query**.
+3. Abra una imagen con WCS en AstroImageJ antes de aplicar RADEC o guardar un PNG anotado.
 4. Use **Descargar imagen del chart** para guardar y abrir el PNG oficial publicado en `image_uri`.
 5. Los nombres sugeridos para el RADEC y los PNG incluyen el nombre de la estrella y el Chart ID.
 
-La consulta requiere conexión a `https://apps.aavso.org/vsp/api/chart/` (el dominio del ejemplo histórico redirige aquí). La búsqueda por coordenadas envía la posición en grados decimales; también se aceptan coordenadas sexagesimales en los campos del formulario. Si la estrella objetivo no puede resolverse por nombre en VSP, la consulta lo informará y no se marcará una posición supuesta como `T1`.
+La consulta requiere conexión a `https://apps.aavso.org/vsp/api/chart/`. La búsqueda por coordenadas envía la posición en grados decimales; también se aceptan coordenadas sexagesimales en los campos del formulario. Si la estrella objetivo no puede resolverse por nombre en VSP, la consulta lo informará y no se marcará una posición supuesta como `T1`.
