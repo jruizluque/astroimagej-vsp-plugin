@@ -1,6 +1,6 @@
 # AAVSO VSP for AstroImageJ
 
-ImageJ/AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/Dec apertures, and saving an annotated PNG image.
+AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/Dec apertures, and saving an annotated PNG image.
 
 ## Features
 
