@@ -15,26 +15,6 @@
         <maven.compiler.release>25</maven.compiler.release>
     </properties>
 
-    <licenses>
-        <license>
-            <name>GNU General Public License v3.0</name>
-            <url>https://www.gnu.org/licenses/gpl-3.0.html</url>
-            <distribution>repo</distribution>
-        </license>
-    </licenses>
-
-    <developers>
-        <developer>
-            <id>jruizluque</id>
-            <name>Joaquín M. Ruiz-Luque</name>
-            <url>https://github.com/jruizluque</url>
-            <roles>
-                <role>Author</role>
-                <role>Maintainer</role>
-            </roles>
-        </developer>
-    </developers>
-
     <dependencies>
         <dependency>
             <groupId>net.imagej</groupId>
@@ -52,47 +32,11 @@
 
     <build>
         <finalName>astroimagej_vsp_plugin-v${project.version}</finalName>
-        <resources>
-            <resource>
-                <directory>src/main/resources</directory>
-                <filtering>true</filtering>
-                <includes>
-                    <include>plugins.config</include>
-                    <include>plugin.properties</include>
-                </includes>
-            </resource>
-            <resource>
-                <directory>src/main/resources</directory>
-                <filtering>false</filtering>
-                <excludes>
-                    <exclude>plugins.config</exclude>
-                    <exclude>plugin.properties</exclude>
-                </excludes>
-            </resource>
-        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>3.16.0</version>
-            </plugin>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-jar-plugin</artifactId>
-                <version>3.5.1</version>
-                <configuration>
-                    <archive>
-                        <manifest>
-                            <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
-                            <addDefaultSpecificationEntries>true</addDefaultSpecificationEntries>
-                        </manifest>
-                        <manifestEntries>
-                            <Built-By>jruizluque</Built-By>
-                            <Implementation-Vendor>Joaquín M. Ruiz-Luque</Implementation-Vendor>
-                            <Implementation-URL>https://github.com/jruizluque/astroimagej-vsp-plugin</Implementation-URL>
-                        </manifestEntries>
-                    </archive>
-                </configuration>
+                <version>3.13.0</version>
             </plugin>
             <plugin>
                 <groupId>org.jacoco</groupId>
