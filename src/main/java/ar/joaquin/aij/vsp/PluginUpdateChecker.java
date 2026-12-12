@@ -31,6 +31,14 @@ final class PluginUpdateChecker {
         }
     }
 
+    static final class RateLimitException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        private RateLimitException() {
+            super("GitHub API rate limit exceeded.");
+        }
+    }
+
     private PluginUpdateChecker() {
     }
 
@@ -47,7 +55,7 @@ final class PluginUpdateChecker {
                 return new Result(Status.NO_RELEASE, null);
             }
             if (status != HttpURLConnection.HTTP_OK) {
-                throw new IOException("GitHub API returned HTTP " + status);
+                throw apiError(status, readErrorBody(connection));
             }
             String body;
             try (InputStream stream = connection.getInputStream()) {
@@ -64,7 +72,7 @@ final class PluginUpdateChecker {
             return new Result(Status.NO_RELEASE, null);
         }
         if (status != HttpURLConnection.HTTP_OK) {
-            throw new IOException("GitHub API returned HTTP " + status);
+            throw apiError(status, body);
         }
 
         Object parsed = VspApiClient.parseJson(body);
@@ -76,6 +84,35 @@ final class PluginUpdateChecker {
             return new Result(Status.CURRENT, null);
         }
         return new Result(Status.UPDATE_AVAILABLE, jarDownloadUrl(release.get("assets")));
+    }
+
+    private static String readErrorBody(HttpURLConnection connection) throws IOException {
+        InputStream stream = connection.getErrorStream();
+        if (stream == null) return "";
+        try (InputStream errorStream = stream) {
+            return new String(errorStream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static IOException apiError(int status, String body) {
+        if (status == HttpURLConnection.HTTP_FORBIDDEN && isRateLimitResponse(body)) {
+            return new RateLimitException();
+        }
+        return new IOException("GitHub API returned HTTP " + status);
+    }
+
+    private static boolean isRateLimitResponse(String body) {
+        try {
+            Object parsed = VspApiClient.parseJson(body);
+            if (!(parsed instanceof Map)) return false;
+            Object message = ((Map<?, ?>) parsed).get("message");
+            if (!(message instanceof String)) return false;
+            String normalized = ((String) message).toLowerCase(Locale.ROOT);
+            return normalized.contains("api rate limit exceeded")
+                    || normalized.contains("secondary rate limit");
+        } catch (IOException exception) {
+            return false;
+        }
     }
 
     static int compareVersions(String first, String second) throws IOException {

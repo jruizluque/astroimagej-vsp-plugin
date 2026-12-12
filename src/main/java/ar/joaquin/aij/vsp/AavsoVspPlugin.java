@@ -76,6 +76,7 @@ public class AavsoVspPlugin implements PlugIn {
             "U", "B", "Rc", "Ic", "J", "H", "K", "P", "Z", "SG", "SU", "SR", "SI", "Y"
     };
     public static final String PLUGIN_VERSION = loadPluginVersion();
+    private static final String PLUGIN_URL = loadPluginProperty("plugin.url");
 
     private final VspApiClient apiClient = new VspApiClient();
 
@@ -242,10 +243,6 @@ public class AavsoVspPlugin implements PlugIn {
         JLabel dssLabel = addFormRow(form, "", dss, row++);
         JLabel linesLabel = addFormRow(form, "", lines, row++);
         JLabel specialLabel = addFormRow(form, "", special, row++);
-        JLabel coordinateHelp = new JLabel();
-        JLabel bandsHelp = new JLabel();
-        addFormRow(form, "", coordinateHelp, row++);
-        addFormRow(form, "", bandsHelp, row);
         JDialog dialog = new JDialog(IJ.getInstance(), true);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         JButton accept = new JButton();
@@ -341,8 +338,19 @@ public class AavsoVspPlugin implements PlugIn {
         JPanel dialogButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         dialogButtons.add(accept);
         dialogButtons.add(cancel);
+        JButton aboutButton = new JButton();
+        aboutButton.setFont(aboutButton.getFont().deriveFont(aboutButton.getFont().getSize2D() - 2));
+        aboutButton.setBorderPainted(false);
+        aboutButton.setContentAreaFilled(false);
+        aboutButton.setFocusPainted(true);
+        aboutButton.setMargin(new Insets(0, 0, 0, 0));
+        aboutButton.setForeground(UIManager.getColor("Component.linkColor") == null
+                ? new Color(0, 0, 180) : UIManager.getColor("Component.linkColor"));
+        aboutButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         JLabel versionLabel = new JLabel();
+        versionLabel.setFont(versionLabel.getFont().deriveFont(versionLabel.getFont().getSize2D() - 2));
         JButton updatesButton = new JButton();
+        updatesButton.setFont(updatesButton.getFont().deriveFont(updatesButton.getFont().getSize2D() - 2));
         updatesButton.setBorderPainted(false);
         updatesButton.setContentAreaFilled(false);
         updatesButton.setFocusPainted(true);
@@ -350,7 +358,8 @@ public class AavsoVspPlugin implements PlugIn {
         updatesButton.setForeground(UIManager.getColor("Component.linkColor") == null
                 ? new Color(0, 0, 180) : UIManager.getColor("Component.linkColor"));
         updatesButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        JPanel versionAndUpdates = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        JPanel versionAndUpdates = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        versionAndUpdates.add(aboutButton);
         versionAndUpdates.add(versionLabel);
         versionAndUpdates.add(updatesButton);
         JPanel dialogFooter = new JPanel(new BorderLayout(8, 0));
@@ -376,6 +385,7 @@ public class AavsoVspPlugin implements PlugIn {
                     new ChartChoice("left", currentLanguage.get("option.east.left"))
             });
             dialog.setTitle(currentLanguage.get("dialog.title.query"));
+            aboutButton.setText(linkText(currentLanguage.get("about.label")));
             versionLabel.setText(currentLanguage.get("footer.version", PLUGIN_VERSION));
             if (checkingForUpdates[0]) {
                 updatesButton.setText(linkText(currentLanguage.get("updates.checking")));
@@ -417,8 +427,6 @@ public class AavsoVspPlugin implements PlugIn {
             dssLabel.setText(currentLanguage.get("label.dss"));
             linesLabel.setText(currentLanguage.get("label.lines"));
             specialLabel.setText(currentLanguage.get("label.special"));
-            coordinateHelp.setText(currentLanguage.get("help.coordinates"));
-            bandsHelp.setText(currentLanguage.get("help.optional.bands"));
             browseRadec.setText(currentLanguage.get("button.browse"));
             int selectedMode = mode.getSelectedIndex();
             mode.removeAllItems();
@@ -458,14 +466,18 @@ public class AavsoVspPlugin implements PlugIn {
                     } catch (java.util.concurrent.ExecutionException exception) {
                         Throwable cause = exception.getCause() == null ? exception : exception.getCause();
                         updatesButton.setText(linkText(currentLanguage.get("updates.check")));
+                        String errorMessage = cause instanceof PluginUpdateChecker.RateLimitException
+                                ? currentLanguage.get("updates.error.rate.limit")
+                                : currentLanguage.get("updates.error.check",
+                                        cause.getMessage() == null ? cause.toString() : cause.getMessage());
                         JOptionPane.showMessageDialog(dialog,
-                                currentLanguage.get("updates.error.check",
-                                        cause.getMessage() == null ? cause.toString() : cause.getMessage()),
+                                errorMessage,
                                 currentLanguage.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
                     }
                 }
             }.execute();
         });
+        aboutButton.addActionListener(event -> openAboutWebsite(dialog, currentLanguage));
         language.addActionListener(event -> updateLanguage.run());
         updateLanguage.run();
 
@@ -517,6 +529,23 @@ public class AavsoVspPlugin implements PlugIn {
                     language.get("updates.error.open",
                             exception.getMessage() == null ? exception.toString() : exception.getMessage()),
                     language.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private static void openAboutWebsite(JDialog dialog, PluginLanguage language) {
+        if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            JOptionPane.showMessageDialog(dialog, language.get("about.error.browser"),
+                    language.get("about.error.title"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        try {
+            Desktop.getDesktop().browse(URI.create(PLUGIN_URL));
+        } catch (IOException | IllegalArgumentException | UnsupportedOperationException
+                 | SecurityException exception) {
+            JOptionPane.showMessageDialog(dialog,
+                    language.get("about.error.open",
+                            exception.getMessage() == null ? exception.toString() : exception.getMessage()),
+                    language.get("about.error.title"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -1215,7 +1244,11 @@ public class AavsoVspPlugin implements PlugIn {
 
     }
 
-        private static String loadPluginVersion() {
+    private static String loadPluginVersion() {
+        return loadPluginProperty("plugin.version");
+    }
+
+    private static String loadPluginProperty(String propertyName) {
         Properties properties = new Properties();
         InputStream input = AavsoVspPlugin.class.getResourceAsStream("/plugin.properties");
         if (input == null) {
@@ -1224,13 +1257,13 @@ public class AavsoVspPlugin implements PlugIn {
         try (InputStream resource = input) {
             properties.load(resource);
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not load the plugin version", exception);
+            throw new IllegalStateException("Could not load plugin properties", exception);
         }
-        String version = properties.getProperty("plugin.version");
-        if (version == null || version.isBlank()) {
-            throw new IllegalStateException("The plugin version is missing");
+        String value = properties.getProperty(propertyName);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("The plugin property is missing: " + propertyName);
         }
-        return version;
+        return value;
     }
 
     static final class StarTableModel extends AbstractTableModel {

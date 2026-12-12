@@ -67,9 +67,9 @@ public class VspApiClientTest {
         assertEquals("Idioma", spanish.get("label.language"));
         assertEquals("Consulta de VSP completada: 3 estrellas. Chart ID: X123",
                 spanish.get("status.query.complete", 3, "X123"));
-        assertEquals("v0.1.0 -", PluginLanguage.forCode("en").get("footer.version", "0.1.0"));
+        assertEquals("- v0.1.0 -", PluginLanguage.forCode("en").get("footer.version", "0.1.0"));
         assertEquals("Check for updates", PluginLanguage.forCode("en").get("updates.check"));
-        assertEquals("v0.1.0 -", spanish.get("footer.version", "0.1.0"));
+        assertEquals("- v0.1.0 -", spanish.get("footer.version", "0.1.0"));
         assertEquals("Buscar actualizaciones", spanish.get("updates.check"));
         assertTrue(PluginLanguage.available().contains(PluginLanguage.DEFAULT));
     }
@@ -98,6 +98,21 @@ public class VspApiClientTest {
 
         assertEquals(PluginUpdateChecker.Status.NO_RELEASE, missing.status);
         assertEquals(PluginUpdateChecker.Status.CURRENT, current.status);
+    }
+
+    @Test
+    public void identifiesGitHubApiRateLimitResponses() throws IOException {
+        String response = "{\"message\":\"API rate limit exceeded for 181.44.118.83. "
+                + "(Authenticated requests get a higher rate limit.)\","
+                + "\"documentation_url\":\"https://docs.github.com/rest/overview/resources-in-the-rest-api#rate-limiting\"}";
+
+        try {
+            PluginUpdateChecker.parseResponse(
+                    HttpURLConnection.HTTP_FORBIDDEN, response, "0.1.0");
+        } catch (PluginUpdateChecker.RateLimitException exception) {
+            return;
+        }
+        throw new AssertionError("Expected GitHub API rate limit response to be identified.");
     }
 
     @Test
