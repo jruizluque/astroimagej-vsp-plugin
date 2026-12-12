@@ -3,6 +3,7 @@ package ar.joaquin.aij.vsp;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -66,7 +67,57 @@ public class VspApiClientTest {
         assertEquals("Idioma", spanish.get("label.language"));
         assertEquals("Consulta de VSP completada: 3 estrellas. Chart ID: X123",
                 spanish.get("status.query.complete", 3, "X123"));
+        assertEquals("v0.1.0 -", PluginLanguage.forCode("en").get("footer.version", "0.1.0"));
+        assertEquals("Check for updates", PluginLanguage.forCode("en").get("updates.check"));
+        assertEquals("v0.1.0 -", spanish.get("footer.version", "0.1.0"));
+        assertEquals("Buscar actualizaciones", spanish.get("updates.check"));
         assertTrue(PluginLanguage.available().contains(PluginLanguage.DEFAULT));
+    }
+
+    @Test
+    public void detectsNewGitHubReleaseAndReturnsJarDownloadUrl() throws IOException {
+        String response = "{\"tag_name\":\"v0.1.1\",\"assets\":["
+                + "{\"name\":\"astroimagej_vsp_plugin-v0.1.1.jar\","
+                + "\"browser_download_url\":\"https://github.com/jruizluque/"
+                + "astroimagej-vsp-plugin/releases/download/v0.1.1/plugin.jar\"}]}";
+
+        PluginUpdateChecker.Result result = PluginUpdateChecker.parseResponse(
+                HttpURLConnection.HTTP_OK, response, "0.1.0");
+
+        assertEquals(PluginUpdateChecker.Status.UPDATE_AVAILABLE, result.status);
+        assertEquals("https://github.com/jruizluque/astroimagej-vsp-plugin/releases/"
+                + "download/v0.1.1/plugin.jar", result.downloadUrl);
+    }
+
+    @Test
+    public void handlesMissingAndCurrentGitHubReleases() throws IOException {
+        PluginUpdateChecker.Result missing = PluginUpdateChecker.parseResponse(
+                HttpURLConnection.HTTP_NOT_FOUND, "", "0.1.0");
+        PluginUpdateChecker.Result current = PluginUpdateChecker.parseResponse(
+                HttpURLConnection.HTTP_OK, "{\"tag_name\":\"v0.1.0\"}", "0.1.0");
+
+        assertEquals(PluginUpdateChecker.Status.NO_RELEASE, missing.status);
+        assertEquals(PluginUpdateChecker.Status.CURRENT, current.status);
+    }
+
+    @Test
+    public void comparesReleaseVersionsNumerically() throws IOException {
+        assertTrue(PluginUpdateChecker.compareVersions("v0.10.0", "0.9.9") > 0);
+        assertTrue(PluginUpdateChecker.compareVersions("v1.0.0", "0.99.99") > 0);
+        assertEquals(0, PluginUpdateChecker.compareVersions("v0.1.0", "0.1.0"));
+    }
+
+    @Test
+    public void rejectsReleaseAssetsOutsideGitHub() throws IOException {
+        String response = "{\"tag_name\":\"v0.1.1\",\"assets\":["
+                + "{\"name\":\"plugin.jar\",\"browser_download_url\":\"https://example.com/plugin.jar\"}]}";
+        try {
+            PluginUpdateChecker.parseResponse(HttpURLConnection.HTTP_OK, response, "0.1.0");
+        } catch (IOException exception) {
+            assertTrue(exception.getMessage().contains("trusted GitHub"));
+            return;
+        }
+        throw new AssertionError("Expected untrusted download URL to be rejected.");
     }
 
     @Test

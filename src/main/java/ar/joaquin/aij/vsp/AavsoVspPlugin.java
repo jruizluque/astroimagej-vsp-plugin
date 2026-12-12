@@ -34,9 +34,11 @@ import javax.swing.KeyStroke;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.ListSelectionModel;
+import javax.swing.UIManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -54,8 +56,10 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,12 +68,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 
 public class AavsoVspPlugin implements PlugIn {
     private static PluginLanguage currentLanguage = PluginLanguage.DEFAULT;
     private static final String[] OPTIONAL_BANDS = {
             "U", "B", "Rc", "Ic", "J", "H", "K", "P", "Z", "SG", "SU", "SR", "SI", "Y"
     };
+    public static final String PLUGIN_VERSION = loadPluginVersion();
+
     private final VspApiClient apiClient = new VspApiClient();
 
     @Override
@@ -334,13 +341,30 @@ public class AavsoVspPlugin implements PlugIn {
         JPanel dialogButtons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         dialogButtons.add(accept);
         dialogButtons.add(cancel);
+        JLabel versionLabel = new JLabel();
+        JButton updatesButton = new JButton();
+        updatesButton.setBorderPainted(false);
+        updatesButton.setContentAreaFilled(false);
+        updatesButton.setFocusPainted(true);
+        updatesButton.setMargin(new Insets(0, 0, 0, 0));
+        updatesButton.setForeground(UIManager.getColor("Component.linkColor") == null
+                ? new Color(0, 0, 180) : UIManager.getColor("Component.linkColor"));
+        updatesButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        JPanel versionAndUpdates = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        versionAndUpdates.add(versionLabel);
+        versionAndUpdates.add(updatesButton);
+        JPanel dialogFooter = new JPanel(new BorderLayout(8, 0));
+        dialogFooter.add(versionAndUpdates, BorderLayout.WEST);
+        dialogFooter.add(dialogButtons, BorderLayout.EAST);
         JPanel dialogContent = new JPanel(new BorderLayout(8, 8));
         dialogContent.setBorder(BorderFactory.createEmptyBorder(8, 8, 6, 8));
         dialogContent.add(form, BorderLayout.CENTER);
-        dialogContent.add(dialogButtons, BorderLayout.SOUTH);
+        dialogContent.add(dialogFooter, BorderLayout.SOUTH);
         dialog.setContentPane(dialogContent);
         dialog.getRootPane().setDefaultButton(accept);
 
+        PluginUpdateChecker.Result[] updateResult = {null};
+        boolean[] checkingForUpdates = {false};
         Runnable updateLanguage = () -> {
             currentLanguage = (PluginLanguage) language.getSelectedItem();
             updateChartChoice(north, new ChartChoice[]{
@@ -352,6 +376,27 @@ public class AavsoVspPlugin implements PlugIn {
                     new ChartChoice("left", currentLanguage.get("option.east.left"))
             });
             dialog.setTitle(currentLanguage.get("dialog.title.query"));
+            versionLabel.setText(currentLanguage.get("footer.version", PLUGIN_VERSION));
+            if (checkingForUpdates[0]) {
+                updatesButton.setText(linkText(currentLanguage.get("updates.checking")));
+            } else if (updateResult[0] == null) {
+                updatesButton.setText(linkText(currentLanguage.get("updates.check")));
+            } else {
+                switch (updateResult[0].status) {
+                    case NO_RELEASE:
+                        updatesButton.setText(linkText(currentLanguage.get("updates.no.release")));
+                        break;
+                    case CURRENT:
+                        updatesButton.setText(linkText(currentLanguage.get("updates.none")));
+                        break;
+                    case UPDATE_AVAILABLE:
+                        updatesButton.setText(linkText(currentLanguage.get("updates.download")));
+                        break;
+                    default:
+                        throw new IllegalStateException("Unsupported update status: " + updateResult[0].status);
+                }
+            }
+            updatesButton.setEnabled(!checkingForUpdates[0]);
             accept.setText(currentLanguage.get("button.ok"));
             cancel.setText(currentLanguage.get("button.cancel"));
             languageLabel.setText(currentLanguage.get("label.language"));
@@ -380,6 +425,47 @@ public class AavsoVspPlugin implements PlugIn {
             for (String searchMode : searchModes(currentLanguage)) mode.addItem(searchMode);
             mode.setSelectedIndex(selectedMode < 0 ? 0 : selectedMode);
         };
+        updatesButton.addActionListener(event -> {
+            PluginUpdateChecker.Result result = updateResult[0];
+            if (result != null && result.status == PluginUpdateChecker.Status.UPDATE_AVAILABLE) {
+                openUpdateDownload(result.downloadUrl, dialog, currentLanguage);
+                return;
+            }
+            if (checkingForUpdates[0]) return;
+
+            checkingForUpdates[0] = true;
+            updatesButton.setText(linkText(currentLanguage.get("updates.checking")));
+            updatesButton.setEnabled(false);
+            new SwingWorker<PluginUpdateChecker.Result, Void>() {
+                @Override
+                protected PluginUpdateChecker.Result doInBackground() throws Exception {
+                    return PluginUpdateChecker.checkForUpdates(PLUGIN_VERSION);
+                }
+
+                @Override
+                protected void done() {
+                    checkingForUpdates[0] = false;
+                    updatesButton.setEnabled(true);
+                    try {
+                        updateResult[0] = get();
+                        updateLanguage.run();
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        updatesButton.setText(linkText(currentLanguage.get("updates.check")));
+                        JOptionPane.showMessageDialog(dialog,
+                                currentLanguage.get("updates.error.check", exception.getMessage()),
+                                currentLanguage.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
+                    } catch (java.util.concurrent.ExecutionException exception) {
+                        Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+                        updatesButton.setText(linkText(currentLanguage.get("updates.check")));
+                        JOptionPane.showMessageDialog(dialog,
+                                currentLanguage.get("updates.error.check",
+                                        cause.getMessage() == null ? cause.toString() : cause.getMessage()),
+                                currentLanguage.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
+                    }
+                }
+            }.execute();
+        });
         language.addActionListener(event -> updateLanguage.run());
         updateLanguage.run();
 
@@ -411,6 +497,27 @@ public class AavsoVspPlugin implements PlugIn {
         dialog.setLocationRelativeTo(IJ.getInstance());
         dialog.setVisible(true);
         return queryResult[0];
+    }
+
+    private static String linkText(String text) {
+        return "<html><u>" + text + "</u></html>";
+    }
+
+    private static void openUpdateDownload(String downloadUrl, JDialog dialog, PluginLanguage language) {
+        if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+            JOptionPane.showMessageDialog(dialog, language.get("updates.error.browser"),
+                    language.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        try {
+            Desktop.getDesktop().browse(URI.create(downloadUrl));
+        } catch (IOException | IllegalArgumentException | UnsupportedOperationException
+                 | SecurityException exception) {
+            JOptionPane.showMessageDialog(dialog,
+                    language.get("updates.error.open",
+                            exception.getMessage() == null ? exception.toString() : exception.getMessage()),
+                    language.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private static String[] searchModes(PluginLanguage language) {
@@ -1106,6 +1213,24 @@ public class AavsoVspPlugin implements PlugIn {
             return cause == null || cause.getMessage() == null ? exception.getMessage() : cause.getMessage();
         }
 
+    }
+
+        private static String loadPluginVersion() {
+        Properties properties = new Properties();
+        InputStream input = AavsoVspPlugin.class.getResourceAsStream("/plugin.properties");
+        if (input == null) {
+            throw new IllegalStateException("Could not find plugin.properties");
+        }
+        try (InputStream resource = input) {
+            properties.load(resource);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not load the plugin version", exception);
+        }
+        String version = properties.getProperty("plugin.version");
+        if (version == null || version.isBlank()) {
+            throw new IllegalStateException("The plugin version is missing");
+        }
+        return version;
     }
 
     static final class StarTableModel extends AbstractTableModel {

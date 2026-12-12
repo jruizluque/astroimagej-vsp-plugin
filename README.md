@@ -23,6 +23,7 @@ ImageJ/AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/
 - The Chart ID and check star are identified in comments in the `.radec` file. The check star is written as `0` in the third column, restored as a check comparison star, and highlighted in the PNG.
 - When importing RADEC, convert the image to an AstroImageJ window if it is not one already.
 - Each star's AUID and label are included in RADEC comments. Coordinates for disabled stars are also saved as comments so they can be re-enabled manually; AIJ ignores them when importing the file.
+- Check for a newer plugin release from the version link in the query dialog footer.
 
 ## Adding a language
 
@@ -77,6 +78,7 @@ Plugin Java de ImageJ/AstroImageJ para consultar la API REST de AAVSO VSP, crear
 - El Chart ID y la estrella de control quedan identificados en los comentarios del archivo `.radec`; la estrella de control se escribe con `0` en la tercera columna, se restaura como comparación de control y también se resalta en el PNG.
 - Al importar RADEC, convierte la imagen a una ventana AstroImageJ si todavía no lo está.
 - Cada estrella incluye AUID y etiqueta en comentarios del RADEC. Las coordenadas de las estrellas desactivadas también se guardan comentadas para permitir reactivarlas manualmente; AIJ las ignora al importar.
+- Permite buscar una versión nueva del plugin desde el enlace de versión en el pie del diálogo de consulta.
 
 ## Agregar un idioma
 
