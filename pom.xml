@@ -31,7 +31,7 @@
     </dependencies>
 
     <build>
-        <finalName>astroimagej_vsp_plugin-v${project.version}</finalName>
+        <finalName>astroimagej-vsp-plugin-v${project.version}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
