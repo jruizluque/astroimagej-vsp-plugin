@@ -1,6 +1,6 @@
 # AAVSO VSP for AstroImageJ
 
-AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/Dec apertures, and saving an annotated PNG image.
+AstroImageJ plugin for querying the AAVSO VSP REST API, creating RA/Dec apertures, and saving an annotated PNG image.
 
 ## Features
 
@@ -29,9 +29,15 @@ AstroImageJ Java plugin for querying the AAVSO VSP REST API, creating RA/Dec ape
 
 The UTF-8 text catalogs are in `src/main/resources/ar/joaquin/aij/vsp/i18n/`. Add a language code and display name to `languages.properties`, then add a `messages_<code>.properties` catalog using the keys in `messages_en.properties`. Missing translations fall back to English.
 
+## Requirements
+
+- JDK 25 or newer and Maven are required to build the plugin.
+- An internet connection is required to query AAVSO VSP and check for or download releases.
+- Tested with AstroImageJ v6.1.1.00 on Ubuntu 26.04 LTS and Windows 11.
+
 ## Build
 
-Requirements: JDK 25 or newer and Maven. From the project directory, run:
+From the project directory, run:
 
 ```bash
 mvn clean package
@@ -53,7 +59,7 @@ The query requires a connection to `https://apps.aavso.org/vsp/api/chart/`. Coor
 
 # AAVSO VSP para AstroImageJ
 
-Plugin Java de AstroImageJ para consultar la API REST de AAVSO VSP, crear aperturas RA/Dec y guardar una imagen PNG anotada.
+Plugin de AstroImageJ para consultar la API REST de AAVSO VSP, crear aperturas RA/Dec y guardar una imagen PNG anotada.
 
 ## Funciones
 
@@ -82,9 +88,15 @@ Plugin Java de AstroImageJ para consultar la API REST de AAVSO VSP, crear apertu
 
 Los catálogos de texto UTF-8 están en `src/main/resources/ar/joaquin/aij/vsp/i18n/`. Agregue el código y el nombre visible del idioma en `languages.properties`, y luego cree un catálogo `messages_<código>.properties` con las claves de `messages_en.properties`. Las traducciones faltantes usan el texto en inglés.
 
+## Requisitos
+
+- Se requiere JDK 25 o posterior y Maven para compilar el plugin.
+- Se requiere conexión a internet para consultar AAVSO VSP y buscar o descargar versiones.
+- Probado con AstroImageJ v6.1.1.00 en Ubuntu 26.04 LTS y Windows 11.
+
 ## Compilar
 
-Se requiere JDK 25 o posterior y Maven. Desde el directorio del proyecto, ejecute:
+Desde el directorio del proyecto, ejecute:
 
 ```bash
 mvn clean package
