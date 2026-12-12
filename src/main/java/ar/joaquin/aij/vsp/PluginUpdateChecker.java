@@ -23,11 +23,11 @@ final class PluginUpdateChecker {
 
     static final class Result {
         final Status status;
-        final String downloadUrl;
+        final String releaseUrl;
 
-        private Result(Status status, String downloadUrl) {
+        private Result(Status status, String releaseUrl) {
             this.status = status;
-            this.downloadUrl = downloadUrl;
+            this.releaseUrl = releaseUrl;
         }
     }
 
@@ -83,7 +83,9 @@ final class PluginUpdateChecker {
         if (compareVersions(tagName, currentVersion) <= 0) {
             return new Result(Status.CURRENT, null);
         }
-        return new Result(Status.UPDATE_AVAILABLE, jarDownloadUrl(release.get("assets")));
+        String releaseUrl = releasePageUrl(release);
+        validateJarAsset(release.get("assets"));
+        return new Result(Status.UPDATE_AVAILABLE, releaseUrl);
     }
 
     private static String readErrorBody(HttpURLConnection connection) throws IOException {
@@ -142,7 +144,23 @@ final class PluginUpdateChecker {
         return parsed;
     }
 
-    private static String jarDownloadUrl(Object assetsValue) throws IOException {
+    private static String releasePageUrl(Map<String, Object> release) throws IOException {
+        String releaseUrl = requiredString(release, "html_url");
+        URI uri;
+        try {
+            uri = URI.create(releaseUrl);
+        } catch (IllegalArgumentException exception) {
+            throw new IOException("The GitHub release page URL is invalid.", exception);
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || !"github.com".equalsIgnoreCase(uri.getHost())
+                || uri.getUserInfo() != null) {
+            throw new IOException("The GitHub release page URL is not a trusted GitHub HTTPS URL.");
+        }
+        return releaseUrl;
+    }
+
+    private static void validateJarAsset(Object assetsValue) throws IOException {
         if (!(assetsValue instanceof List)) {
             throw new IOException("The latest GitHub release does not include assets.");
         }
@@ -164,7 +182,7 @@ final class PluginUpdateChecker {
                     || uri.getUserInfo() != null) {
                 throw new IOException("The release asset URL is not a trusted GitHub HTTPS URL.");
             }
-            return downloadUrl;
+            return;
         }
         throw new IOException("The latest GitHub release does not include a JAR asset.");
     }

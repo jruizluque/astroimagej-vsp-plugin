@@ -75,8 +75,10 @@ public class VspApiClientTest {
     }
 
     @Test
-    public void detectsNewGitHubReleaseAndReturnsJarDownloadUrl() throws IOException {
-        String response = "{\"tag_name\":\"v0.1.1\",\"assets\":["
+    public void detectsNewGitHubReleaseAndReturnsReleasePageUrl() throws IOException {
+        String response = "{\"tag_name\":\"v0.1.1\","
+                + "\"html_url\":\"https://github.com/jruizluque/astroimagej-vsp-plugin/releases/tag/v0.1.1\","
+                + "\"assets\":["
                 + "{\"name\":\"astroimagej_vsp_plugin-v0.1.1.jar\","
                 + "\"browser_download_url\":\"https://github.com/jruizluque/"
                 + "astroimagej-vsp-plugin/releases/download/v0.1.1/plugin.jar\"}]}";
@@ -85,8 +87,8 @@ public class VspApiClientTest {
                 HttpURLConnection.HTTP_OK, response, "0.1.0");
 
         assertEquals(PluginUpdateChecker.Status.UPDATE_AVAILABLE, result.status);
-        assertEquals("https://github.com/jruizluque/astroimagej-vsp-plugin/releases/"
-                + "download/v0.1.1/plugin.jar", result.downloadUrl);
+        assertEquals("https://github.com/jruizluque/astroimagej-vsp-plugin/releases/tag/v0.1.1",
+                result.releaseUrl);
     }
 
     @Test
@@ -124,7 +126,9 @@ public class VspApiClientTest {
 
     @Test
     public void rejectsReleaseAssetsOutsideGitHub() throws IOException {
-        String response = "{\"tag_name\":\"v0.1.1\",\"assets\":["
+        String response = "{\"tag_name\":\"v0.1.1\","
+                + "\"html_url\":\"https://github.com/jruizluque/astroimagej-vsp-plugin/releases/tag/v0.1.1\","
+                + "\"assets\":["
                 + "{\"name\":\"plugin.jar\",\"browser_download_url\":\"https://example.com/plugin.jar\"}]}";
         try {
             PluginUpdateChecker.parseResponse(HttpURLConnection.HTTP_OK, response, "0.1.0");
@@ -133,6 +137,20 @@ public class VspApiClientTest {
             return;
         }
         throw new AssertionError("Expected untrusted download URL to be rejected.");
+    }
+
+    @Test
+    public void rejectsReleasePagesOutsideGitHub() throws IOException {
+        String response = "{\"tag_name\":\"v0.1.1\",\"html_url\":\"https://example.com/release\","
+                + "\"assets\":[{\"name\":\"plugin.jar\","
+                + "\"browser_download_url\":\"https://github.com/jruizluque/plugin.jar\"}]}";
+        try {
+            PluginUpdateChecker.parseResponse(HttpURLConnection.HTTP_OK, response, "0.1.0");
+        } catch (IOException exception) {
+            assertTrue(exception.getMessage().contains("trusted GitHub"));
+            return;
+        }
+        throw new AssertionError("Expected untrusted release page URL to be rejected.");
     }
 
     @Test

@@ -436,7 +436,7 @@ public class AavsoVspPlugin implements PlugIn {
         updatesButton.addActionListener(event -> {
             PluginUpdateChecker.Result result = updateResult[0];
             if (result != null && result.status == PluginUpdateChecker.Status.UPDATE_AVAILABLE) {
-                openUpdateDownload(result.downloadUrl, dialog, currentLanguage);
+                openReleasePage(result.releaseUrl, dialog, currentLanguage);
                 return;
             }
             if (checkingForUpdates[0]) return;
@@ -515,14 +515,14 @@ public class AavsoVspPlugin implements PlugIn {
         return "<html><u>" + text + "</u></html>";
     }
 
-    private static void openUpdateDownload(String downloadUrl, JDialog dialog, PluginLanguage language) {
+    private static void openReleasePage(String releaseUrl, JDialog dialog, PluginLanguage language) {
         if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
             JOptionPane.showMessageDialog(dialog, language.get("updates.error.browser"),
                     language.get("updates.error.title"), JOptionPane.ERROR_MESSAGE);
             return;
         }
         try {
-            Desktop.getDesktop().browse(URI.create(downloadUrl));
+            Desktop.getDesktop().browse(URI.create(releaseUrl));
         } catch (IOException | IllegalArgumentException | UnsupportedOperationException
                  | SecurityException exception) {
             JOptionPane.showMessageDialog(dialog,
