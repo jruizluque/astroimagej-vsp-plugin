@@ -1,4 +1,4 @@
-package ar.joaquin.aavso.vsp;
+package ar.joaquin.aij.vsp;
 
 import java.util.List;
 import java.util.LinkedHashSet;

@@ -1,4 +1,4 @@
-package ar.joaquin.aavso.vsp;
+package ar.joaquin.aij.vsp;
 
 import org.junit.Test;
 
