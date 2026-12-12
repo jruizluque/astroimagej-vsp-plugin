@@ -1,4 +1,4 @@
-package ar.joaquin.aij.vsp;
+package ar.joaquin.aavso.vsp;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,7 +12,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 final class PluginLanguage {
-    private static final String RESOURCE_PATH = "/ar/joaquin/aij/vsp/i18n/";
+    private static final String RESOURCE_PATH = "/ar/joaquin/aavso/vsp/i18n/";
     private static final Properties LANGUAGE_CONFIG = load("languages.properties");
     private static final String DEFAULT_CODE = required(LANGUAGE_CONFIG, "default");
     private static final Properties DEFAULT_MESSAGES = load("messages_" + DEFAULT_CODE + ".properties");

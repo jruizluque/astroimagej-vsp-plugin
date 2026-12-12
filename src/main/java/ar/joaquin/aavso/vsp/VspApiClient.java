@@ -1,4 +1,4 @@
-package ar.joaquin.aij.vsp;
+package ar.joaquin.aavso.vsp;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
