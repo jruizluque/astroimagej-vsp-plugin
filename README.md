@@ -114,4 +114,7 @@ Maven ejecuta las pruebas durante la compilación. El JAR se genera en `/target`
 4. Use **Descargar imagen del chart** para guardar y abrir el PNG oficial publicado en `image_uri`.
 5. Los nombres sugeridos para el RADEC incluyen el nombre de la estrella, el Chart ID y el filtro seleccionado (o `Clear`); los cartas incluyen el nombre de la estrella, el Chart ID y el filtro si se selecciona.
 
+> [!IMPORTANT]
+> Antes de actualizar el plugin, elimina la versión anterior del archivo JAR del directorio `plugins` de AstroImageJ y luego copia el nuevo JAR en ese mismo directorio.
+
 La consulta requiere conexión a `https://apps.aavso.org/vsp/api/chart/`. La búsqueda por coordenadas envía la posición en grados decimales; también se aceptan coordenadas sexagesimales en los campos del formulario. Si la estrella objetivo no puede resolverse por nombre en VSP, la consulta lo informará y no se marcará una posición supuesta como `T1`.
