@@ -44,7 +44,6 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
-import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Toolkit;
 import java.awt.HeadlessException;
@@ -64,17 +63,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
 
 public class AavsoVspPlugin implements PlugIn {
     private static PluginLanguage currentLanguage = PluginLanguage.DEFAULT;
-    private static final String[] OPTIONAL_BANDS = {
-            "U", "B", "Rc", "Ic", "J", "H", "K", "P", "Z", "SG", "SU", "SR", "SI", "Y"
-    };
     public static final String PLUGIN_VERSION = loadPluginVersion();
     private static final String PLUGIN_URL = loadPluginProperty("plugin.url");
 
@@ -161,7 +155,7 @@ public class AavsoVspPlugin implements PlugIn {
             throw new IOException(query.language.get("error.no.stars"));
         }
         new StarWorkspace(chart, WindowManager.getCurrentImage(), apiClient,
-                query.selectedBands, query.language).show();
+                query.language, query.radecPath == null ? null : query.radecPath.getFileName().toString()).show();
         IJ.showStatus(query.language.get("status.query.complete", chart.stars.size(), chart.chartId));
     }
 
@@ -212,16 +206,6 @@ public class AavsoVspPlugin implements PlugIn {
         JCheckBox lines = new JCheckBox();
         JComboBox<String> special = new JComboBox<>(
                 new String[]{"normal", "binoc", "std_field"});
-        Map<String, JCheckBox> optionalBands = new LinkedHashMap<>();
-        JPanel bandPanel = new JPanel(new GridLayout(0, 5, 6, 2));
-        JCheckBox vBand = new JCheckBox("V", true);
-        vBand.setEnabled(false);
-        bandPanel.add(vBand);
-        for (String band : OPTIONAL_BANDS) {
-            JCheckBox checkbox = new JCheckBox(band);
-            optionalBands.put(band, checkbox);
-            bandPanel.add(checkbox);
-        }
 
         JPanel form = new JPanel(new GridBagLayout());
         int row = 0;
@@ -235,7 +219,6 @@ public class AavsoVspPlugin implements PlugIn {
         JLabel radecLabel = addFormRow(form, "", radecFilePanel, row++);
         JLabel fovLabel = addFormRow(form, "", fov, row++);
         JLabel magnitudeLabel = addFormRow(form, "", magnitudeLimit, row++);
-        JLabel bandsLabel = addFormRow(form, "", bandPanel, row++);
         JLabel resolutionLabel = addFormRow(form, "", resolution, row++);
         JLabel northLabel = addFormRow(form, "", north, row++);
         JLabel eastLabel = addFormRow(form, "", east, row++);
@@ -250,11 +233,6 @@ public class AavsoVspPlugin implements PlugIn {
         Query[] queryResult = {null};
         accept.addActionListener(event -> {
             currentLanguage = (PluginLanguage) language.getSelectedItem();
-            List<String> selectedBands = new ArrayList<>();
-            for (Map.Entry<String, JCheckBox> entry : optionalBands.entrySet()) {
-                if (entry.getValue().isSelected()) selectedBands.add(entry.getKey());
-            }
-
             try {
                 int selected = mode.getSelectedIndex();
                 VspApiClient.ChartOptions chartOptions = VspApiClient.ChartOptions.defaults();
@@ -289,7 +267,7 @@ public class AavsoVspPlugin implements PlugIn {
                     double limit = readFiniteValue(magnitudeLimit.getText(),
                             currentLanguage.get("field.magnitude.limit"));
                     queryResult[0] = Query.byName(starName.getText().trim(), fieldOfView, limit,
-                            selectedBands, chartOptions, currentLanguage);
+                            chartOptions, currentLanguage);
                 } else if (selected == 1) {
                     double raDegrees = VspApiClient.readCoordinate(ra.getText().trim(), true);
                     double decDegrees = VspApiClient.readCoordinate(dec.getText().trim(), false);
@@ -307,7 +285,7 @@ public class AavsoVspPlugin implements PlugIn {
                     double limit = readFiniteValue(magnitudeLimit.getText(),
                             currentLanguage.get("field.magnitude.limit"));
                     queryResult[0] = Query.byCoordinates(raDegrees, decDegrees,
-                            targetName.getText().trim(), fieldOfView, limit, selectedBands,
+                            targetName.getText().trim(), fieldOfView, limit,
                             chartOptions, currentLanguage);
                 } else if (selected == 2) {
                     String id = chartId.getText().trim();
@@ -317,7 +295,7 @@ public class AavsoVspPlugin implements PlugIn {
                     if (!id.matches("[A-Za-z0-9_-]+")) {
                         throw new IllegalArgumentException(currentLanguage.get("error.chart.id.characters"));
                     }
-                    queryResult[0] = Query.byChartId(id, selectedBands, currentLanguage);
+                    queryResult[0] = Query.byChartId(id, currentLanguage);
                 } else {
                     String selectedPath = radecPath.getText().trim();
                     if (selectedPath.isEmpty()) {
@@ -419,7 +397,6 @@ public class AavsoVspPlugin implements PlugIn {
             radecLabel.setText(currentLanguage.get("label.radec.file"));
             fovLabel.setText(currentLanguage.get("label.field.of.view"));
             magnitudeLabel.setText(currentLanguage.get("label.magnitude.limit"));
-            bandsLabel.setText(currentLanguage.get("label.filters"));
             resolutionLabel.setText(currentLanguage.get("label.resolution"));
             northLabel.setText(currentLanguage.get("label.north"));
             eastLabel.setText(currentLanguage.get("label.east"));
@@ -500,7 +477,6 @@ public class AavsoVspPlugin implements PlugIn {
             dss.setEnabled(newChart);
             lines.setEnabled(newChart);
             special.setEnabled(newChart);
-            for (JCheckBox checkbox : optionalBands.values()) checkbox.setEnabled(selected != 3);
         };
         mode.addActionListener(event -> updateEnabledFields.run());
         updateEnabledFields.run();
@@ -570,6 +546,21 @@ public class AavsoVspPlugin implements PlugIn {
         combo.setSelectedIndex(selectedIndex);
     }
 
+    private static final class FilterChoice {
+        final String band;
+        String label;
+
+        FilterChoice(String band, String label) {
+            this.band = band;
+            this.label = label;
+        }
+
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     private static final class ChartChoice {
         final String value;
         final String label;
@@ -622,13 +613,45 @@ public class AavsoVspPlugin implements PlugIn {
         }
     }
 
+    static String appendRadecFilterSuffix(String baseName, String selectedBand, String noFilterSuffix) {
+        String filterPart = selectedBand == null || selectedBand.isEmpty()
+                ? noFilterSuffix : safeFilePart(selectedBand);
+        return baseName + "_" + filterPart;
+    }
+
+    static String appendFindingChartFilterSuffix(String baseName, String selectedBand,
+                                                 String noFilterSuffix, boolean includeFilter) {
+        if (!includeFilter) return baseName;
+        return appendRadecFilterSuffix(baseName, selectedBand, noFilterSuffix);
+    }
+
+    static String filterFromRadecFilename(String fileName, List<String> availableBands) {
+        if (fileName == null || availableBands == null) return "";
+        int extension = fileName.lastIndexOf('.');
+        String baseName = extension > 0 ? fileName.substring(0, extension) : fileName;
+        for (String band : availableBands) {
+            String suffix = "_" + safeFilePart(band);
+            if (suffix.length() > 1 && baseName.length() >= suffix.length()
+                    && baseName.regionMatches(true, baseName.length() - suffix.length(),
+                            suffix, 0, suffix.length())) {
+                return band;
+            }
+        }
+        return "";
+    }
+
+    private static String safeFilePart(String value) {
+        if (value == null) return "";
+        return value.trim().replaceAll("[^\\p{L}\\p{N}._-]+", "_")
+                .replaceAll("^[_\\.]+|[_\\.]+$", "");
+    }
+
     private static final class Query {
         final int mode;
         final String starName;
         final String targetName;
         final String chartId;
         final Path radecPath;
-        final List<String> selectedBands;
         final PluginLanguage language;
         final double raDegrees;
         final double decDegrees;
@@ -638,14 +661,12 @@ public class AavsoVspPlugin implements PlugIn {
 
         private Query(int mode, String starName, String targetName, String chartId, Path radecPath,
                       double raDegrees, double decDegrees, double fov, double magnitudeLimit,
-                      List<String> selectedBands, VspApiClient.ChartOptions chartOptions,
-                      PluginLanguage language) {
+                      VspApiClient.ChartOptions chartOptions, PluginLanguage language) {
             this.mode = mode;
             this.starName = starName;
             this.targetName = targetName;
             this.chartId = chartId;
             this.radecPath = radecPath;
-            this.selectedBands = new ArrayList<>(selectedBands);
             this.raDegrees = raDegrees;
             this.decDegrees = decDegrees;
             this.fov = fov;
@@ -654,28 +675,27 @@ public class AavsoVspPlugin implements PlugIn {
             this.language = language;
         }
 
-        static Query byName(String name, double fov, double magnitudeLimit, List<String> selectedBands,
+        static Query byName(String name, double fov, double magnitudeLimit,
                             VspApiClient.ChartOptions chartOptions, PluginLanguage language) {
             return new Query(0, name, null, null, null,
-                    Double.NaN, Double.NaN, fov, magnitudeLimit, selectedBands, chartOptions, language);
+                    Double.NaN, Double.NaN, fov, magnitudeLimit, chartOptions, language);
         }
 
         static Query byCoordinates(double ra, double dec, String target, double fov, double magnitudeLimit,
-                                   List<String> selectedBands, VspApiClient.ChartOptions chartOptions,
-                                   PluginLanguage language) {
+                                   VspApiClient.ChartOptions chartOptions, PluginLanguage language) {
             return new Query(1, null, target, null, null,
-                    ra, dec, fov, magnitudeLimit, selectedBands, chartOptions, language);
+                    ra, dec, fov, magnitudeLimit, chartOptions, language);
         }
 
-        static Query byChartId(String chartId, List<String> selectedBands, PluginLanguage language) {
+        static Query byChartId(String chartId, PluginLanguage language) {
             return new Query(2, null, null, chartId, null,
-                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, selectedBands,
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN,
                     VspApiClient.ChartOptions.defaults(), language);
         }
 
         static Query byRadecFile(Path radecPath, PluginLanguage language) {
             return new Query(3, null, null, null, radecPath,
-                    Double.NaN, Double.NaN, Double.NaN, Double.NaN, new ArrayList<>(),
+                    Double.NaN, Double.NaN, Double.NaN, Double.NaN,
                     VspApiClient.ChartOptions.defaults(), language);
         }
     }
@@ -693,6 +713,10 @@ public class AavsoVspPlugin implements PlugIn {
         private final List<VspStar> stars;
         private final StarTableModel tableModel;
         private final JTable table;
+        private final JLabel filterLabel = new JLabel();
+        private final FilterChoice noFilterChoice;
+        private final JComboBox<FilterChoice> filterSelector;
+        private final JCheckBox includeFilterInPngName = new JCheckBox();
         private final JFrame frame = new JFrame();
         private final JLabel status = new JLabel();
         private final JButton openChartImageButton = new JButton();
@@ -711,16 +735,39 @@ public class AavsoVspPlugin implements PlugIn {
         private Object wcs;
         private ImagePlus wcsImage;
 
-        StarWorkspace(VspChart chart, ImagePlus image, VspApiClient apiClient,
-                      List<String> selectedBands, PluginLanguage language) {
+        StarWorkspace(VspChart chart, ImagePlus image, VspApiClient apiClient, PluginLanguage language,
+                      String radecFileName) {
             this.chart = chart;
             this.apiClient = apiClient;
             this.stars = chart.stars;
             this.image = image;
             this.language = language;
             this.originalOverlay = copyOverlay(image);
-            this.tableModel = new StarTableModel(this.stars, selectedBands, language);
+            this.tableModel = new StarTableModel(this.stars, language);
             this.table = new JTable(tableModel);
+            List<FilterChoice> filterChoices = new ArrayList<>();
+            this.noFilterChoice = new FilterChoice("", language.get("filter.none"));
+            filterChoices.add(noFilterChoice);
+            for (String band : tableModel.getAvailableBands()) {
+                filterChoices.add(new FilterChoice(band, band));
+            }
+            this.filterSelector = new JComboBox<>(filterChoices.toArray(new FilterChoice[0]));
+            this.filterSelector.setSelectedIndex(0);
+            this.filterSelector.addActionListener(event -> {
+                FilterChoice selectedFilter = (FilterChoice) filterSelector.getSelectedItem();
+                if (selectedFilter == null) return;
+                tableModel.setSelectedBand(selectedFilter.band);
+                configureTableColumns();
+            });
+            String filenameBand = filterFromRadecFilename(radecFileName, tableModel.getAvailableBands());
+            if (!filenameBand.isEmpty()) {
+                for (int i = 1; i < filterSelector.getItemCount(); i++) {
+                    if (filenameBand.equalsIgnoreCase(filterSelector.getItemAt(i).band)) {
+                        filterSelector.setSelectedIndex(i);
+                        break;
+                    }
+                }
+            }
             this.table.setAutoCreateRowSorter(true);
             this.table.setFillsViewportHeight(true);
             this.table.setRowHeight(23);
@@ -747,6 +794,9 @@ public class AavsoVspPlugin implements PlugIn {
             table.getColumnModel().getColumn(AIJ_LABEL).setPreferredWidth(55);
             table.getColumnModel().getColumn(VSP_LABEL).setPreferredWidth(90);
             table.getColumnModel().getColumn(AUID).setPreferredWidth(130);
+            table.getColumnModel().getColumn(8).setPreferredWidth(82);
+            table.getColumnModel().getColumn(9).setPreferredWidth(82);
+            table.getColumnModel().getColumn(10).setPreferredWidth(70);
             table.getColumnModel().getColumn(tableModel.getCommentColumn()).setPreferredWidth(240);
         }
 
@@ -789,11 +839,15 @@ public class AavsoVspPlugin implements PlugIn {
         void show() {
             frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
             frame.setLayout(new BorderLayout(8, 8));
+            includeFilterInPngName.setSelected(false);
 
             JPanel tableActions = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 2));
             toggleComparisonSelectionButton.addActionListener(event ->
                     tableModel.setAllComparisonsSelected(!tableModel.areAllComparisonsSelected()));
             tableActions.add(toggleComparisonSelectionButton);
+            tableActions.add(filterLabel);
+            tableActions.add(filterSelector);
+            tableActions.add(includeFilterInPngName);
             JPanel tablePanel = new JPanel(new BorderLayout());
             tablePanel.add(tableActions, BorderLayout.NORTH);
             tablePanel.add(new JScrollPane(table), BorderLayout.CENTER);
@@ -842,6 +896,10 @@ public class AavsoVspPlugin implements PlugIn {
             openChartImageButton.setText(text("button.download.chart"));
             applyButton.setText(text("button.save.import.radec"));
             savePngButton.setText(text("button.save.marked.png"));
+            filterLabel.setText(text("label.filter"));
+            noFilterChoice.label = text("filter.none");
+            includeFilterInPngName.setText(text("checkbox.include.filter.filename"));
+            filterSelector.repaint();
             updateComparisonSelectionButton();
             chartInfo.setText(text("chart.id.value",
                     chart.chartId.isEmpty() ? text("chart.id.not.provided") : chart.chartId));
@@ -995,12 +1053,13 @@ public class AavsoVspPlugin implements PlugIn {
                 return;
             }
             JFileChooser chooser = saveChooser(text("chooser.save.radec"), "radec",
-                    suggestedBaseName() + ".radec");
+                    suggestedRadecBaseName() + ".radec");
             if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
             Path output = withExtension(chooser.getSelectedFile().toPath(), ".radec");
             if (!confirmOverwrite(output)) return;
             try {
-                Files.write(output, RadecFileWriter.create(stars, chart.chartId, chart.imageUri)
+                Files.write(output, RadecFileWriter.create(
+                        stars, chart.chartId, chart.imageUri, tableModel.getSelectedBand())
                         .getBytes(StandardCharsets.UTF_8));
                 ensureAijImageWindow();
                 image.getWindow().toFront();
@@ -1057,7 +1116,8 @@ public class AavsoVspPlugin implements PlugIn {
                 return;
             }
             JFileChooser chooser = saveChooser(text("chooser.save.marked.png"), "png",
-                    suggestedBaseName() + text("filename.marked.suffix") + ".png");
+                    appendFindingChartFilterSuffix(suggestedBaseName(), tableModel.getSelectedBand(),
+                            noFilterChoice.label, includeFilterInPngName.isSelected()) + ".png");
             if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
             Path output = withExtension(chooser.getSelectedFile().toPath(), ".png");
             if (!confirmOverwrite(output)) return;
@@ -1186,17 +1246,16 @@ public class AavsoVspPlugin implements PlugIn {
             return starName + "_" + chartId;
         }
 
+        private String suggestedRadecBaseName() {
+            return appendRadecFilterSuffix(suggestedBaseName(), tableModel.getSelectedBand(),
+                    text("filename.no.filter"));
+        }
+
         private String targetStarName() {
             for (VspStar star : stars) {
                 if (star.target) return star.name;
             }
             return "";
-        }
-
-        private static String safeFilePart(String value) {
-            if (value == null) return "";
-            return value.trim().replaceAll("[^\\p{L}\\p{N}._-]+", "_")
-                    .replaceAll("^[_\\.]+|[_\\.]+$", "");
         }
 
         private static JFileChooser saveChooser(String title, String extension, String suggestedName) {
@@ -1268,16 +1327,49 @@ public class AavsoVspPlugin implements PlugIn {
 
     static final class StarTableModel extends AbstractTableModel {
         private final List<VspStar> stars;
-        private final List<String> selectedBands;
+        private final List<String> availableBands;
+        private String selectedBand;
         private int commentColumn;
         private PluginLanguage language;
         private String[] columns;
 
-        StarTableModel(List<VspStar> stars, List<String> selectedBands, PluginLanguage language) {
+        StarTableModel(List<VspStar> stars, PluginLanguage language) {
             this.stars = new ArrayList<>(stars);
-            this.selectedBands = new ArrayList<>(selectedBands);
+            this.availableBands = collectAvailableBands(this.stars);
+            this.selectedBand = "";
             this.language = language;
             updateColumns();
+        }
+
+        private static List<String> collectAvailableBands(List<VspStar> stars) {
+            List<String> bands = new ArrayList<>();
+            for (VspStar star : stars) {
+                if (star.target) continue;
+                addAvailableBands(bands, star.bandMagnitudes.keySet());
+                addAvailableBands(bands, star.bandErrors.keySet());
+            }
+            if (bands.isEmpty()) {
+                for (VspStar star : stars) {
+                    addAvailableBands(bands, star.bandMagnitudes.keySet());
+                    addAvailableBands(bands, star.bandErrors.keySet());
+                }
+            }
+            if (bands.isEmpty()) bands.add("V");
+            return bands;
+        }
+
+        private static void addAvailableBands(List<String> bands, Iterable<String> candidates) {
+            for (String candidate : candidates) {
+                if ("B-V".equalsIgnoreCase(candidate)) continue;
+                boolean alreadyAvailable = false;
+                for (String band : bands) {
+                    if (band.equalsIgnoreCase(candidate)) {
+                        alreadyAvailable = true;
+                        break;
+                    }
+                }
+                if (!alreadyAvailable) bands.add(candidate);
+            }
         }
 
         private void updateColumns() {
@@ -1290,16 +1382,43 @@ public class AavsoVspPlugin implements PlugIn {
             headers.add(language.get("table.auid"));
             headers.add(language.get("table.ra"));
             headers.add(language.get("table.dec"));
-            headers.add(language.get("table.v.mag"));
-            headers.add(language.get("table.v.error"));
+            headers.add(selectedBand.isEmpty()
+                    ? language.get("table.band.mag.none")
+                    : language.get("table.band.mag", selectedBand));
+            headers.add(selectedBand.isEmpty()
+                    ? language.get("table.band.error.none")
+                    : language.get("table.band.error", selectedBand));
             headers.add(language.get("table.bv.index"));
-            for (String band : this.selectedBands) {
-                headers.add(language.get("table.band.mag", band));
-                headers.add(language.get("table.band.error", band));
-            }
             this.commentColumn = headers.size();
             headers.add(language.get("table.comment"));
             this.columns = headers.toArray(new String[0]);
+        }
+
+        List<String> getAvailableBands() {
+            return new ArrayList<>(availableBands);
+        }
+
+        String getSelectedBand() {
+            return selectedBand;
+        }
+
+        void setSelectedBand(String band) {
+            if (band != null && band.isEmpty()) {
+                if (selectedBand.isEmpty()) return;
+                selectedBand = "";
+                updateColumns();
+                fireTableStructureChanged();
+                return;
+            }
+            for (String availableBand : availableBands) {
+                if (!availableBand.equalsIgnoreCase(band)) continue;
+                if (selectedBand.equals(availableBand)) return;
+                selectedBand = availableBand;
+                updateColumns();
+                fireTableStructureChanged();
+                return;
+            }
+            throw new IllegalArgumentException("Unavailable filter: " + band);
         }
 
         void setLanguage(PluginLanguage language) {
@@ -1376,16 +1495,11 @@ public class AavsoVspPlugin implements PlugIn {
                 case 6: return RadecFileWriter.formatRa(star.raDegrees);
                 case 7: return RadecFileWriter.formatDec(star.decDegrees);
                 default:
-                    if (columnIndex == 8) return formatMagnitude(star.magnitudeForBand("V"));
-                    if (columnIndex == 9) return formatMagnitude(star.errorForBand("V"));
+                    if (selectedBand.isEmpty() && (columnIndex == 8 || columnIndex == 9)) return "";
+                    if (columnIndex == 8) return formatMagnitude(star.magnitudeForBand(selectedBand));
+                    if (columnIndex == 9) return formatMagnitude(star.errorForBand(selectedBand));
                     if (columnIndex == 10) return formatMagnitude(star.magnitudeForBand("B-V"));
                     if (columnIndex == commentColumn) return star.comment;
-                    if (columnIndex > 10 && columnIndex < commentColumn) {
-                        int bandOffset = columnIndex - 11;
-                        String band = selectedBands.get(bandOffset / 2);
-                        return formatMagnitude(bandOffset % 2 == 0
-                                ? star.magnitudeForBand(band) : star.errorForBand(band));
-                    }
                     throw new IndexOutOfBoundsException("Column " + columnIndex);
             }
         }

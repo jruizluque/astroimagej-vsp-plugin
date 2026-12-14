@@ -193,6 +193,66 @@ public class VspApiClientTest {
     }
 
     @Test
+    public void writesSelectedFilterMagnitudeInApertureLine() {
+        VspStar comparison = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.3, false, "");
+        comparison.bandMagnitudes.put("V", 12.3);
+        comparison.bandMagnitudes.put("B", 13.1);
+        comparison.bandErrors.put("B", 0.03);
+
+        String radec = RadecFileWriter.create(Arrays.asList(comparison), "X15223Z", "", "B");
+
+        assertTrue(radec.contains("# Magnitude filter: B\n"));
+        assertTrue(radec.contains("02:00:00.000,+10:00:00.000,1,1,13.100\n"));
+    }
+
+    @Test
+    public void omitsMagnitudeFromRadecLineWhenNoFilterIsSelected() throws IOException {
+        VspStar comparison = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.3, false, "");
+        comparison.bandMagnitudes.put("V", 12.3);
+
+        String radec = RadecFileWriter.create(Arrays.asList(comparison), "X15223Z", "", "");
+
+        assertTrue(radec.contains("# Magnitude filter: none\n"));
+        assertTrue(radec.contains("02:00:00.000,+10:00:00.000,1,1\n"));
+        assertTrue(Double.isNaN(VspRadecReader.parse(radec).stars.get(0).magnitude));
+    }
+
+    @Test
+    public void suggestedRadecFilenameContainsSelectedFilterOrNoFilter() {
+        assertEquals("V123_X15223Z_B",
+                AavsoVspPlugin.appendRadecFilterSuffix("V123_X15223Z", "B", "no-filter"));
+        assertEquals("V123_X15223Z_no-filter",
+                AavsoVspPlugin.appendRadecFilterSuffix("V123_X15223Z", "", "no-filter"));
+        assertEquals("V123_X15223Z_Clear",
+                AavsoVspPlugin.appendRadecFilterSuffix("V123_X15223Z", "", "Clear"));
+    }
+
+    @Test
+    public void findingChartFilenameIncludesFilterOnlyWhenRequested() {
+        assertEquals("V123_X15223Z",
+                AavsoVspPlugin.appendFindingChartFilterSuffix(
+                        "V123_X15223Z", "B", "Clear", false));
+        assertEquals("V123_X15223Z_B",
+                AavsoVspPlugin.appendFindingChartFilterSuffix(
+                        "V123_X15223Z", "B", "Clear", true));
+        assertEquals("V123_X15223Z_Clear",
+                AavsoVspPlugin.appendFindingChartFilterSuffix(
+                        "V123_X15223Z", "", "Clear", true));
+    }
+
+    @Test
+    public void selectsAvailableFilterFromRadecFilenameSuffix() {
+        List<String> availableBands = Arrays.asList("B", "V", "Rc");
+
+        assertEquals("Rc", AavsoVspPlugin.filterFromRadecFilename(
+                "V123_X15223Z_rc.RADEC", availableBands));
+        assertEquals("", AavsoVspPlugin.filterFromRadecFilename(
+                "V123_X15223Z_no-filter.radec", availableBands));
+        assertEquals("", AavsoVspPlugin.filterFromRadecFilename(
+                "V123_X15223Z_Ic.radec", availableBands));
+    }
+
+    @Test
     public void wrapsRoundedRightAscensionAtTwentyFourHours() {
         assertEquals("00:00:00.000", RadecFileWriter.formatRa(359.999999));
     }
@@ -280,8 +340,7 @@ public class VspApiClientTest {
         VspStar nextComparison = new VspStar("C3", "AUID-C3", "98", 60.0, -5.0, 14.0, false, "");
 
         AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
-                Arrays.asList(target, firstComparison, excluded, nextComparison), Arrays.asList("B"),
-                PluginLanguage.forCode("en"));
+                Arrays.asList(target, firstComparison, excluded, nextComparison), PluginLanguage.forCode("en"));
 
         assertEquals("Target", table.getValueAt(0, 2));
         assertEquals("V123", table.getValueAt(0, 4));
@@ -290,11 +349,9 @@ public class VspApiClientTest {
         assertEquals("-", table.getValueAt(2, 3));
         assertEquals("Unused", table.getValueAt(2, 2));
         assertEquals("C3", table.getValueAt(3, 3));
+        table.setSelectedBand("V");
         assertEquals("0.020", table.getValueAt(1, 9));
         assertEquals("0.700", table.getValueAt(1, 10));
-        assertEquals("13.100", table.getValueAt(1, 11));
-        assertEquals("0.030", table.getValueAt(1, 12));
-
         table.setLanguage(PluginLanguage.forCode("es"));
         assertEquals("Tipo", table.getColumnName(2));
         assertEquals("Objetivo", table.getValueAt(0, 2));
@@ -309,7 +366,7 @@ public class VspApiClientTest {
         VspStar comparison = new VspStar("C2", "AUID-C2", "96", 45.0, -10.0, 13.0, false, "");
         comparison.selected = false;
         AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
-                Arrays.asList(target, control, comparison), Arrays.<String>asList(), PluginLanguage.DEFAULT);
+                Arrays.asList(target, control, comparison), PluginLanguage.DEFAULT);
 
         assertTrue(table.hasComparisonStars());
         assertFalse(table.areAllComparisonsSelected());
@@ -387,13 +444,59 @@ public class VspApiClientTest {
         assertEquals(0.03, chart.stars.get(1).errorForBand("B"), 0.0);
         assertEquals(0.02, chart.stars.get(1).errorForBand("V"), 0.0);
         AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
-                chart.stars, Arrays.<String>asList(), PluginLanguage.DEFAULT);
+                chart.stars, PluginLanguage.DEFAULT);
+        table.setSelectedBand("V");
         assertEquals("0.020", table.getValueAt(1, 9));
         assertEquals("0.700", table.getValueAt(1, 10));
         assertFalse(chart.stars.get(2).selected);
         assertEquals(45.0, chart.stars.get(2).raDegrees, 0.000001);
         assertEquals(-10.0, chart.stars.get(2).decDegrees, 0.000001);
         assertEquals("blend", chart.stars.get(2).comment);
+    }
+
+    @Test
+    public void comparisonTableDisplaysSelectedFilterAndAlwaysKeepsBvColumn() {
+        VspStar target = new VspStar("V123", "AUID-T", "T1", 15.0, 0.0, 12.0, true, "");
+        target.bandMagnitudes.put("V", 12.0);
+        target.bandMagnitudes.put("B", 12.7);
+        target.bandMagnitudes.put("TargetOnly", 4.0);
+        VspStar comparison = new VspStar("AUID-C1", "AUID-C1", "42", 30.0, 10.0, 12.3, false, "");
+        comparison.bandMagnitudes.put("V", 12.3);
+        comparison.bandMagnitudes.put("B", 13.1);
+        comparison.bandMagnitudes.put("B-V", 0.8);
+        comparison.bandErrors.put("B", 0.03);
+        comparison.bandErrors.put("Rc", 0.04);
+
+        AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
+                Arrays.asList(target, comparison), PluginLanguage.DEFAULT);
+
+        assertEquals(Arrays.asList("V", "B", "Rc"), table.getAvailableBands());
+        assertEquals("", table.getSelectedBand());
+        assertEquals("Magnitude", table.getColumnName(8));
+        assertEquals("", table.getValueAt(1, 8));
+
+        table.setSelectedBand("V");
+
+        assertEquals("V", table.getSelectedBand());
+        assertEquals("V mag", table.getColumnName(8));
+        assertEquals("12.300", table.getValueAt(1, 8));
+        assertEquals("0.800", table.getValueAt(1, 10));
+
+        table.setSelectedBand("B");
+
+        assertEquals("B mag", table.getColumnName(8));
+        assertEquals("B error", table.getColumnName(9));
+        assertEquals("13.100", table.getValueAt(1, 8));
+        assertEquals("0.030", table.getValueAt(1, 9));
+        assertEquals("0.800", table.getValueAt(1, 10));
+
+        table.setSelectedBand("");
+
+        assertEquals("Magnitude", table.getColumnName(8));
+        assertEquals("Error", table.getColumnName(9));
+        assertEquals("", table.getValueAt(1, 8));
+        assertEquals("", table.getValueAt(1, 9));
+        assertEquals("0.800", table.getValueAt(1, 10));
     }
 
     @Test
@@ -423,8 +526,7 @@ public class VspApiClientTest {
         VspStar nextComparison = new VspStar("C2", "AUID-C2", "96", 45.0, -10.0, 13.0, false, "");
 
         AavsoVspPlugin.StarTableModel table = new AavsoVspPlugin.StarTableModel(
-                Arrays.asList(target, control, nextComparison), Arrays.<String>asList(),
-                PluginLanguage.DEFAULT);
+                Arrays.asList(target, control, nextComparison), PluginLanguage.DEFAULT);
 
         assertEquals("T2", table.getValueAt(1, 3));
         assertEquals("C3", table.getValueAt(2, 3));

@@ -5,14 +5,18 @@
 
     <groupId>ar.joaquin</groupId>
     <artifactId>astroimagej-vsp-plugin</artifactId>
-    <version>0.1.0</version>
+    <version>0.1.1</version>
     <name>AAVSO VSP for AstroImageJ</name>
     <description>Query AAVSO VSP, manage comparison stars, and create AIJ RA/Dec lists.</description>
-    <url>https://github.com/jruizluque/astroimagej-vsp-plugin</url>
+    <url>${full.url}</url>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.release>25</maven.compiler.release>
+        <base.url>https://github.com/jruizluque</base.url>
+        <full.url>${base.url}/${project.artifactId}</full.url>
+        <github.username>jruizluque</github.username>
+        <name>Joaquín M. Ruiz-Luque</name>
     </properties>
 
     <licenses>
@@ -25,9 +29,9 @@
 
     <developers>
         <developer>
-            <id>jruizluque</id>
-            <name>Joaquín M. Ruiz-Luque</name>
-            <url>https://github.com/jruizluque</url>
+            <id>${github.username}</id>
+            <name>${name}</name>
+            <url>${base.url}</url>
             <roles>
                 <role>Author</role>
                 <role>Maintainer</role>
@@ -51,7 +55,7 @@
     </dependencies>
 
     <build>
-        <finalName>astroimagej_vsp_plugin</finalName>
+        <finalName>astroimagej_vsp_plugin_${project.version}</finalName>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>
@@ -85,9 +89,9 @@
                             <addDefaultSpecificationEntries>true</addDefaultSpecificationEntries>
                         </manifest>
                         <manifestEntries>
-                            <Built-By>jruizluque</Built-By>
-                            <Implementation-Vendor>Joaquín M. Ruiz-Luque</Implementation-Vendor>
-                            <Implementation-URL>https://github.com/jruizluque/astroimagej-vsp-plugin</Implementation-URL>
+                            <Built-By>${github.username}</Built-By>
+                            <Implementation-Vendor>${name}</Implementation-Vendor>
+                            <Implementation-URL>${full.url}</Implementation-URL>
                         </manifestEntries>
                     </archive>
                 </configuration>

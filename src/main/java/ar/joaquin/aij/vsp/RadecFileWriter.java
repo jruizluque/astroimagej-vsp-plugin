@@ -10,14 +10,19 @@ final class RadecFileWriter {
     }
 
     static String create(List<VspStar> stars) {
-        return create(stars, "", "");
+        return create(stars, "", "", "V");
     }
 
     static String create(List<VspStar> stars, String chartId) {
-        return create(stars, chartId, "");
+        return create(stars, chartId, "", "V");
     }
 
     static String create(List<VspStar> stars, String chartId, String imageUri) {
+        return create(stars, chartId, imageUri, "V");
+    }
+
+    static String create(List<VspStar> stars, String chartId, String imageUri, String magnitudeBand) {
+        String selectedBand = magnitudeBand == null ? "" : magnitudeBand.trim();
         StringBuilder output = new StringBuilder();
         output.append("# AAVSO VSP - generated for AstroImageJ\n");
         if (chartId != null && !chartId.trim().isEmpty()) {
@@ -33,7 +38,9 @@ final class RadecFileWriter {
             }
         }
         output.append("# T1 is the target; active comparisons are imported as apertures.\n");
-        output.append("# Format: RA(h:m:s),Dec(d:m:s),comparison(0/1),centroid(0/1),magnitude\n");
+        output.append("# Magnitude filter: ")
+                .append(selectedBand.isEmpty() ? "none" : singleLine(selectedBand)).append('\n');
+        output.append("# Format: RA(h:m:s),Dec(d:m:s),comparison(0/1),centroid(0/1)[,magnitude]\n");
         for (int i = 0; i < stars.size(); i++) {
             VspStar star = stars.get(i);
             String label = star.displayLabel(i + 1);
@@ -65,24 +72,29 @@ final class RadecFileWriter {
             if (!star.target && !star.selected) {
                 output.append("# EXCLUDED ").append(identity).append(" (").append(label).append(")\n");
                 if (!comment.isEmpty()) output.append("# Comment: ").append(comment).append('\n');
-                output.append("# ").append(coordinateLine(star)).append('\n');
+                output.append("# ").append(coordinateLine(star, selectedBand)).append('\n');
                 continue;
             }
             if (!comment.isEmpty()) {
                 output.append("# ").append(star.target ? "T1 " : "Comparison ")
                         .append(identity).append(": ").append(comment).append('\n');
             }
-            output.append(coordinateLine(star)).append('\n');
+            output.append(coordinateLine(star, selectedBand)).append('\n');
         }
         return output.toString();
     }
 
-    private static String coordinateLine(VspStar star) {
-        return formatRa(star.raDegrees) + ','
+    private static String coordinateLine(VspStar star, String magnitudeBand) {
+        String coordinates = formatRa(star.raDegrees) + ','
                 + formatDec(star.decDegrees) + ','
                 + (star.target || star.control ? "0" : "1")
-                + ",1,"
-                + formatMagnitude(star.magnitude);
+                + ",1";
+        if (magnitudeBand.isEmpty()) return coordinates;
+        double magnitude = star.magnitudeForBand(magnitudeBand);
+        if ("V".equalsIgnoreCase(magnitudeBand) && !Double.isFinite(magnitude)) {
+            magnitude = star.magnitude;
+        }
+        return coordinates + ',' + formatMagnitude(magnitude);
     }
 
     static String formatRa(double degrees) {
