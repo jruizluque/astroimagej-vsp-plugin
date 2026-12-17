@@ -30,6 +30,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.SwingWorker;
 import javax.swing.JTextField;
+import javax.swing.JSeparator;
 import javax.swing.KeyStroke;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
@@ -195,6 +196,8 @@ public class AavsoVspPlugin implements PlugIn {
         JTextField fov = new JTextField("30", 10);
         JTextField magnitudeLimit = new JTextField("16.5", 10);
         JTextField resolution = new JTextField("150", 10);
+        JTextField title = new JTextField(24);
+        JTextField comments = new JTextField(24);
         JComboBox<ChartChoice> north = new JComboBox<>();
         JComboBox<ChartChoice> east = new JComboBox<>();
         JComboBox<ChartChoice> otherVariables = new JComboBox<>(new ChartChoice[]{
@@ -205,7 +208,7 @@ public class AavsoVspPlugin implements PlugIn {
         JCheckBox dss = new JCheckBox();
         JCheckBox lines = new JCheckBox();
         JComboBox<String> special = new JComboBox<>(
-                new String[]{"normal", "binoc", "std_field"});
+                new String[]{"normal", "std_field"});
 
         JPanel form = new JPanel(new GridBagLayout());
         int row = 0;
@@ -217,15 +220,19 @@ public class AavsoVspPlugin implements PlugIn {
         JLabel targetNameLabel = addFormRow(form, "", targetName, row++);
         JLabel chartIdLabel = addFormRow(form, "", chartId, row++);
         JLabel radecLabel = addFormRow(form, "", radecFilePanel, row++);
+        addFormSeparator(form, row++);
         JLabel fovLabel = addFormRow(form, "", fov, row++);
         JLabel magnitudeLabel = addFormRow(form, "", magnitudeLimit, row++);
         JLabel resolutionLabel = addFormRow(form, "", resolution, row++);
+        JLabel titleLabel = addFormRow(form, "", title, row++);
+        JLabel commentsLabel = addFormRow(form, "", comments, row++);
         JLabel northLabel = addFormRow(form, "", north, row++);
         JLabel eastLabel = addFormRow(form, "", east, row++);
         JLabel otherVariablesLabel = addFormRow(form, "", otherVariables, row++);
         JLabel dssLabel = addFormRow(form, "", dss, row++);
         JLabel linesLabel = addFormRow(form, "", lines, row++);
-        JLabel specialLabel = addFormRow(form, "", special, row++);
+        //Implement Standard Fields
+        //JLabel specialLabel = addFormRow(form, "", special, row++);
         JDialog dialog = new JDialog(IJ.getInstance(), true);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         JButton accept = new JButton();
@@ -250,6 +257,8 @@ public class AavsoVspPlugin implements PlugIn {
                     }
                     chartOptions = new VspApiClient.ChartOptions(
                             resolutionPpi,
+                            title.getText(),
+                            comments.getText(),
                             ((ChartChoice) north.getSelectedItem()).value,
                             ((ChartChoice) east.getSelectedItem()).value,
                             ((ChartChoice) otherVariables.getSelectedItem()).value,
@@ -359,8 +368,8 @@ public class AavsoVspPlugin implements PlugIn {
                     new ChartChoice("down", currentLanguage.get("option.north.down"))
             });
             updateChartChoice(east, new ChartChoice[]{
-                    new ChartChoice("right", currentLanguage.get("option.east.right")),
-                    new ChartChoice("left", currentLanguage.get("option.east.left"))
+                    new ChartChoice("left", currentLanguage.get("option.east.left")),
+                    new ChartChoice("right", currentLanguage.get("option.east.right"))
             });
             dialog.setTitle(currentLanguage.get("dialog.title.query"));
             aboutButton.setText(linkText(currentLanguage.get("about.label")));
@@ -398,12 +407,15 @@ public class AavsoVspPlugin implements PlugIn {
             fovLabel.setText(currentLanguage.get("label.field.of.view"));
             magnitudeLabel.setText(currentLanguage.get("label.magnitude.limit"));
             resolutionLabel.setText(currentLanguage.get("label.resolution"));
+            titleLabel.setText(currentLanguage.get("label.title"));
+            commentsLabel.setText(currentLanguage.get("label.comments"));
             northLabel.setText(currentLanguage.get("label.north"));
             eastLabel.setText(currentLanguage.get("label.east"));
             otherVariablesLabel.setText(currentLanguage.get("label.other.variables"));
             dssLabel.setText(currentLanguage.get("label.dss"));
             linesLabel.setText(currentLanguage.get("label.lines"));
-            specialLabel.setText(currentLanguage.get("label.special"));
+            //TODO: implement Standard Fields
+            //specialLabel.setText(currentLanguage.get("label.special"));
             browseRadec.setText(currentLanguage.get("button.browse"));
             int selectedMode = mode.getSelectedIndex();
             mode.removeAllItems();
@@ -471,6 +483,8 @@ public class AavsoVspPlugin implements PlugIn {
             magnitudeLimit.setEnabled(selected == 0 || selected == 1);
             boolean newChart = selected == 0 || selected == 1;
             resolution.setEnabled(newChart);
+            title.setEnabled(newChart);
+            comments.setEnabled(newChart);
             north.setEnabled(newChart);
             east.setEnabled(newChart);
             otherVariables.setEnabled(newChart);
@@ -593,6 +607,17 @@ public class AavsoVspPlugin implements PlugIn {
         fieldConstraints.insets = new Insets(3, 5, 3, 5);
         form.add(field, fieldConstraints);
         return labelComponent;
+    }
+
+    private static void addFormSeparator(JPanel form, int row) {
+        GridBagConstraints separatorConstraints = new GridBagConstraints();
+        separatorConstraints.gridx = 0;
+        separatorConstraints.gridy = row;
+        separatorConstraints.gridwidth = 2;
+        separatorConstraints.weightx = 1;
+        separatorConstraints.fill = GridBagConstraints.HORIZONTAL;
+        separatorConstraints.insets = new Insets(5, 5, 5, 5);
+        form.add(new JSeparator(), separatorConstraints);
     }
 
     private static double readPositiveValue(String value, String fieldName) {
@@ -899,6 +924,7 @@ public class AavsoVspPlugin implements PlugIn {
             filterLabel.setText(text("label.filter"));
             noFilterChoice.label = text("filter.none");
             includeFilterInPngName.setText(text("checkbox.include.filter.filename"));
+            includeFilterInPngName.setToolTipText(text("checkbox.include.filter.filename.tooltip"));
             filterSelector.repaint();
             updateComparisonSelectionButton();
             chartInfo.setText(text("chart.id.value",

@@ -17,6 +17,8 @@ final class VspApiClient {
 
     static final class ChartOptions {
         final int resolution;
+        final String title;
+        final String comment;
         final String north;
         final String east;
         final String other;
@@ -24,9 +26,11 @@ final class VspApiClient {
         final boolean lines;
         final String special;
 
-        ChartOptions(int resolution, String north, String east, String other,
+        ChartOptions(int resolution, String title, String comment, String north, String east, String other,
                      boolean dss, boolean lines, String special) {
             this.resolution = resolution;
+            this.title = title;
+            this.comment = comment;
             this.north = north;
             this.east = east;
             this.other = other;
@@ -36,7 +40,7 @@ final class VspApiClient {
         }
 
         static ChartOptions defaults() {
-            return new ChartOptions(150, "up", "right", "", false, false, "");
+            return new ChartOptions(150, "", "", "up", "right", "", false, false, "");
         }
     }
 
@@ -164,6 +168,8 @@ final class VspApiClient {
         if (options.resolution > 0) {
             parameters.append("&resolution=").append(options.resolution);
         }
+        appendOptionalParameter(parameters, "title", options.title);
+        appendOptionalParameter(parameters, "comment", options.comment);
         parameters.append("&north=").append(options.north == null ? "up" : encodeUnchecked(options.north));
         parameters.append("&east=").append(options.east == null ? "right" : encodeUnchecked(options.east));
         String other = options.other == null || "none".equalsIgnoreCase(options.other.trim())
@@ -176,6 +182,12 @@ final class VspApiClient {
             parameters.append("&special=").append(encodeUnchecked(options.special.trim()));
         }
         return parameters.toString();
+    }
+
+    private static void appendOptionalParameter(StringBuilder parameters, String name, String value) {
+        if (value != null && !value.trim().isEmpty()) {
+            parameters.append('&').append(name).append('=').append(encodeUnchecked(value.trim()));
+        }
     }
 
     private static String encodeUnchecked(String value) {

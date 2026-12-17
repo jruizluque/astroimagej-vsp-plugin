@@ -19,12 +19,15 @@ public class VspApiClientTest {
     @Test
     public void buildsChartOptionsForNewCharts() {
         VspApiClient.ChartOptions options = new VspApiClient.ChartOptions(
-                300, "down", "left", "all", true, true, "binoc");
+                300, " My chart & title ", "Test comment: A+B", "down", "left",
+                "all", true, true, "binoc");
 
         String parameters = VspApiClient.buildChartParameters(
                 "star=SS+Cyg&fov=60&maglimit=14.5", options);
 
         assertTrue(parameters.contains("&resolution=300"));
+        assertTrue(parameters.contains("&title=My+chart+%26+title"));
+        assertTrue(parameters.contains("&comment=Test+comment%3A+A%2BB"));
         assertTrue(parameters.contains("&north=down"));
         assertTrue(parameters.contains("&east=left"));
         assertTrue(parameters.contains("&other=all"));
@@ -36,7 +39,7 @@ public class VspApiClientTest {
     @Test
     public void sendsBlankOtherOptionAndOmitsDisabledFlags() {
         VspApiClient.ChartOptions options = new VspApiClient.ChartOptions(
-                150, "up", "right", "", false, false, "");
+                150, " ", "", "up", "right", "", false, false, "");
 
         String parameters = VspApiClient.buildChartParameters(
                 "star=SS+Cyg&fov=60&maglimit=14.5", options);
@@ -45,6 +48,8 @@ public class VspApiClientTest {
         assertFalse(parameters.contains("&dss="));
         assertFalse(parameters.contains("&lines="));
         assertFalse(parameters.contains("&special="));
+        assertFalse(parameters.contains("&title="));
+        assertFalse(parameters.contains("&comment="));
         assertTrue(parameters.contains("&north=up"));
         assertTrue(parameters.contains("&east=right"));
     }
@@ -52,7 +57,7 @@ public class VspApiClientTest {
     @Test
     public void sendsAidForAidOtherVariablesOption() {
         VspApiClient.ChartOptions options = new VspApiClient.ChartOptions(
-                150, "up", "right", "aid", false, false, "");
+                150, "", "", "up", "right", "aid", false, false, "");
 
         String parameters = VspApiClient.buildChartParameters("star=SS+Cyg", options);
 

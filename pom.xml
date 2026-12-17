@@ -5,7 +5,7 @@
 
     <groupId>ar.joaquin</groupId>
     <artifactId>astroimagej-vsp-plugin</artifactId>
-    <version>0.1.1</version>
+    <version>0.1.2</version>
     <name>AAVSO VSP for AstroImageJ</name>
     <description>Query AAVSO VSP, manage comparison stars, and create AIJ RA/Dec lists.</description>
     <url>${full.url}</url>
