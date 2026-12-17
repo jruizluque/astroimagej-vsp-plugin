@@ -6,7 +6,7 @@ AstroImageJ plugin for querying the AAVSO VSP REST API, creating RA/Dec aperture
 
 - Choose a configured language in the query dialog; the workspace, table, messages, and PNG legend follow the selection. English and Spanish are included, with English selected by default.
 - Query by star name, RA/Dec, or Chart ID. If a Chart ID response omits the target's coordinates or AUID, the plugin asks for the target's name, designation, or AUID and resolves it separately. Fields that do not apply to the selected mode are disabled.
-- VSP returns all available filters together; the comparison-stars window defaults to **Clear**, or you can select a filter to display its magnitude and error.
+- VSP returns all available filters together; the comparison-stars window defaults to **None**, or you can select a filter to display its magnitude and error.
 - Name searches accept the star's name, designation, or AUID.
 - The table displays RA in hours:minutes:seconds and Dec in degrees:minutes:seconds. The initial limiting magnitude is 16.5.
 - The table labels the target `T1` and active comparison stars `C2`, `C3`, etc. Disabled stars are not numbered and are shown as unused. It displays the selected filter's magnitude and error, plus the B-V index whenever available.
@@ -15,7 +15,7 @@ AstroImageJ plugin for querying the AAVSO VSP REST API, creating RA/Dec aperture
 - A query by RA/Dec asks for the name of the object being measured and performs an additional name search to resolve its coordinates; the object is added as `T1`.
 - Preserve the Chart ID and `image_uri` returned by VSP. Copy the ID or download and open the official chart.
 - Display field stars and their magnitudes in a table. Comparison stars can be enabled or disabled, commented on, and selected as the check star.
-- Use the button above the table to select all comparison stars or deselect them when they are all selected; the target remains selected. The adjacent filter menu lists filters available in the VSP response and includes **Clear** as the default. With 'Ckear' (filter selected), the table's magnitude and error cells are blank and RADEC aperture lines omit the magnitude field.
+- Use the button above the table to select all comparison stars or deselect them when they are all selected; the target remains selected. The adjacent filter menu lists filters available in the VSP response and includes **None** as the default. With 'None' (filter selected), the table's magnitude and error cells are blank and RADEC aperture lines omit the magnitude field.
 - Read WCS information from an image's FITS header (even when it is displayed in a standard ImageJ window) and project the markers. The image must already be open in AstroImageJ.
 - Save an AstroImageJ-compatible `.radec` file whose aperture line uses the selected filter's magnitude, import it into AIJ, and export a flattened PNG with the markers and a color legend for Target, Comp, Check, and unused stars.
 - The saved chart and marked PNG are opened in the default image viewer.
@@ -50,7 +50,7 @@ Maven runs the tests as part of the build. The JAR is created at `/target` and r
 2. Copy it to AstroImageJ's `plugins` folder and restart AstroImageJ. The command will appear under **Plugins > AAVSO VSP Query**.
 3. Open an image with WCS in AstroImageJ before applying RADEC or saving an annotated PNG.
 4. Use **Download Chart Image** to save and open the official chart published at `image_uri`.
-5. Suggested RADEC filenames include the star name, Chart ID, and selected filter (or `Clear`); Finding chart filenames include the star name, Chart ID, and filter if selected.
+5. Suggested RADEC filenames include the star name, Chart ID, and selected filter (or `None`); Finding chart filenames include the star name, Chart ID, and filter if selected.
 
 > [!IMPORTANT]
 > Before updating the plugin, remove the previous version of the JAR from AstroImageJ's `plugins` directory, then copy the new JAR into the same directory.
@@ -112,7 +112,7 @@ Maven ejecuta las pruebas durante la compilación. El JAR se genera en `/target`
 2. Cópielo a la carpeta `plugins` de AstroImageJ y reinicie AstroImageJ. El comando aparecerá como **Plugins > AAVSO VSP Query**.
 3. Abra una imagen con WCS en AstroImageJ antes de aplicar RADEC o guardar un PNG anotado.
 4. Use **Descargar imagen del chart** para guardar y abrir el PNG oficial publicado en `image_uri`.
-5. Los nombres sugeridos para el RADEC incluyen el nombre de la estrella, el Chart ID y el filtro seleccionado (o `Clear`); los cartas incluyen el nombre de la estrella, el Chart ID y el filtro si se selecciona.
+5. Los nombres sugeridos para el RADEC incluyen el nombre de la estrella, el Chart ID y el filtro seleccionado (o `Ninguno`); los cartas incluyen el nombre de la estrella, el Chart ID y el filtro si se selecciona.
 
 > [!IMPORTANT]
 > Antes de actualizar el plugin, elimina la versión anterior del archivo JAR del directorio `plugins` de AstroImageJ y luego copia el nuevo JAR en ese mismo directorio.
