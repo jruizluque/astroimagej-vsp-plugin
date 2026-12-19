@@ -8,7 +8,7 @@ AstroImageJ plugin for querying the AAVSO VSP REST API, creating RA/Dec aperture
 - Query by star name, RA/Dec, or Chart ID. If a Chart ID response omits the target's coordinates or AUID, the plugin asks for the target's name, designation, or AUID and resolves it separately. Fields that do not apply to the selected mode are disabled.
 - VSP returns all available filters together; the comparison-stars window defaults to **None**, or you can select a filter to display its magnitude and error.
 - Name searches accept the star's name, designation, or AUID.
-- The table displays RA in hours:minutes:seconds and Dec in degrees:minutes:seconds. The initial limiting magnitude is 16.5.
+- The table displays RA in hours:minutes:seconds and Dec in degrees:minutes:seconds.
 - The table labels the target `T1` and active comparison stars `C2`, `C3`, etc. Disabled stars are not numbered and are shown as unused. It displays the selected filter's magnitude and error, plus the B-V index whenever available.
 - Open an existing RADEC file in **RADEC File** mode. This restores the Chart ID, plot URL, B-V index, magnitudes and errors by filter, target name, AUID, labels, selection state, check-star state, and coordinates. The filter in the filename is selected when it is available. **Download Chart Image** is available when the file contains the URL.
 - Copy a cell value with **Ctrl+C** or the context menu (right-click), for example to copy an AUID.
@@ -69,7 +69,7 @@ Plugin de AstroImageJ para consultar la API REST de AAVSO VSP, crear aperturas R
 - Consulta por nombre, por RA/Dec o por Chart ID. Si la respuesta de un Chart ID no incluye las coordenadas o el AUID del objetivo, el plugin solicita su nombre, designación o AUID y lo resuelve por separado. Los campos que no corresponden al modo elegido quedan deshabilitados.
 - VSP devuelve juntos todos los filtros disponibles; la ventana de estrellas de comparación inicia en **Ninguno**, o puede seleccionar un filtro para mostrar su magnitud y error.
 - La búsqueda por nombre admite el nombre, la designación o el AUID de la estrella.
-- La tabla presenta RA en horas:minutos:segundos y Dec en grados:minutos:segundos; la magnitud límite inicial es 16.5.
+- La tabla presenta RA en horas:minutos:segundos y Dec en grados:minutos:segundos.
 - La tabla nombra el objetivo `T1` y las comparaciones activas `C2`, `C3`, etc. Las desactivadas no se numeran y se muestran como no usadas. Muestra la magnitud y el error del filtro seleccionado, además del índice B-V cuando está disponible.
 - Permite abrir un archivo RADEC anterior desde el modo **Archivo RADEC**; restaura Chart ID, URL del plot, índice B-V, magnitudes y errores por filtro, nombre del objetivo, AUID, etiquetas, selección, control y coordenadas. Selecciona el filtro indicado en el nombre si está disponible. El botón **Descargar imagen del chart** queda disponible si el archivo contiene la URL.
 - Se puede copiar el valor de una celda con **Ctrl+C** o con el menú contextual (clic derecho), por ejemplo para copiar un AUID.
