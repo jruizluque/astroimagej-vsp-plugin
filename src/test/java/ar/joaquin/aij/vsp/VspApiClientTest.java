@@ -14,6 +14,7 @@ import java.util.Map;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class VspApiClientTest {
     @Test
@@ -186,6 +187,7 @@ public class VspApiClientTest {
 
         String radec = RadecFileWriter.create(Arrays.asList(target, included, excluded));
 
+        assertTrue(radec.startsWith("# AAVSO VSP - generated for AstroImageJ\n"));
         assertTrue(radec.contains("# AUID: AUID-T | Label: T1\n"));
         assertTrue(radec.contains("01:00:00.000,-00:00:00.000,0,1,99.999\n"));
         assertTrue(radec.contains("# AUID: AUID-C1 | Label: 42\n"));
@@ -506,7 +508,8 @@ public class VspApiClientTest {
 
     @Test
     public void reloadsLegacyRadecNameFromGeneratedFilename() throws IOException {
-        String legacyRadec = "# Chart ID: X15223Z\n"
+        String legacyRadec = "# AAVSO VSP - generated for AstroImageJ\n"
+                + "# Chart ID: X15223Z\n"
                 + "# AUID: AUID-T | Label: T1\n"
                 + "01:00:00.000,+10:00:00.000,0,1,99.999\n";
         Path directory = Files.createTempDirectory("vsp-radec-test");
@@ -520,6 +523,18 @@ public class VspApiClientTest {
         } finally {
             Files.deleteIfExists(file);
             Files.deleteIfExists(directory);
+        }
+    }
+
+    @Test
+    public void rejectsRadecWithoutPluginGeneratedHeader() throws IOException {
+        try {
+            VspRadecReader.parse("# Chart ID: X15223Z\n"
+                    + "01:00:00.000,+10:00:00.000,0,1,99.999\n");
+            fail("Expected a non-plugin RADEC file to be rejected.");
+        } catch (IOException exception) {
+            assertEquals(PluginLanguage.DEFAULT.get("error.radec.not.plugin.generated"),
+                    exception.getMessage());
         }
     }
 

@@ -2,6 +2,7 @@ package ar.joaquin.aij.vsp;
 
 import ij.IJ;
 import ij.ImagePlus;
+import ij.Prefs;
 import ij.WindowManager;
 import ij.gui.ImageWindow;
 import ij.gui.OvalRoi;
@@ -14,6 +15,8 @@ import ij.process.ImageProcessor;
 
 import javax.swing.BorderFactory;
 import javax.swing.AbstractAction;
+import javax.swing.Box;
+import javax.swing.DefaultCellEditor;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -30,10 +33,13 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.SwingWorker;
 import javax.swing.JTextField;
-import javax.swing.JSeparator;
 import javax.swing.KeyStroke;
+import javax.swing.border.TitledBorder;
+import javax.swing.event.PopupMenuEvent;
+import javax.swing.event.PopupMenuListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.AbstractTableModel;
+import javax.swing.text.JTextComponent;
 import javax.swing.ListSelectionModel;
 import javax.swing.UIManager;
 import java.awt.BorderLayout;
@@ -41,6 +47,7 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Desktop;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -54,6 +61,7 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.datatransfer.DataFlavor;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -67,6 +75,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.awt.datatransfer.UnsupportedFlavorException;
 
 public class AavsoVspPlugin implements PlugIn {
     private static PluginLanguage currentLanguage = PluginLanguage.DEFAULT;
@@ -193,9 +202,9 @@ public class AavsoVspPlugin implements PlugIn {
                 radecPath.setText(chooser.getSelectedFile().getAbsolutePath());
             }
         });
-        JTextField fov = new JTextField("30", 10);
-        JTextField magnitudeLimit = new JTextField("16.5", 10);
-        JTextField resolution = new JTextField("150", 10);
+        JTextField fov = new JTextField(10);
+        JTextField magnitudeLimit = new JTextField(10);
+        JTextField resolution = new JTextField(10);
         JTextField title = new JTextField(24);
         JTextField comments = new JTextField(24);
         JComboBox<ChartChoice> north = new JComboBox<>();
@@ -207,30 +216,70 @@ public class AavsoVspPlugin implements PlugIn {
         });
         JCheckBox dss = new JCheckBox();
         JCheckBox lines = new JCheckBox();
+        JPanel chartDisplayOptions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        chartDisplayOptions.add(dss);
+        chartDisplayOptions.add(lines);
         JComboBox<String> special = new JComboBox<>(
                 new String[]{"normal", "std_field"});
+        TextContextMenu textContextMenu = new TextContextMenu(
+                starName, ra, dec, targetName, chartId, radecPath,
+                fov, magnitudeLimit, resolution, title, comments);
 
         JPanel form = new JPanel(new GridBagLayout());
+        JPanel searchPanel = new JPanel(new GridBagLayout());
+        TitledBorder searchBorder = createSectionBorder("");
+        searchPanel.setBorder(BorderFactory.createCompoundBorder(
+                searchBorder, BorderFactory.createEmptyBorder(3, 5, 3, 5)));
+        JPanel chartOptionsPanel = new JPanel(new GridBagLayout());
+        TitledBorder chartOptionsBorder = createSectionBorder("");
+        chartOptionsPanel.setBorder(BorderFactory.createCompoundBorder(
+                chartOptionsBorder, BorderFactory.createEmptyBorder(3, 5, 3, 5)));
+        JPanel mandatoryLegend = new JPanel(new FlowLayout(FlowLayout.LEFT, 3, 0));
+        mandatoryLegend.setOpaque(false);
+        JLabel mandatoryMarker = new JLabel("*");
+        mandatoryMarker.setForeground(new Color(204, 0, 0));
+        mandatoryMarker.setFont(mandatoryMarker.getFont().deriveFont(Font.BOLD));
+        JLabel mandatoryText = new JLabel();
+        mandatoryText.setForeground(Color.BLACK);
+        mandatoryLegend.add(mandatoryMarker);
+        mandatoryLegend.add(mandatoryText);
+        JPanel languageControls = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        languageControls.setOpaque(false);
+        languageControls.add(language);
+        languageControls.add(mandatoryLegend);
         int row = 0;
-        JLabel languageLabel = addFormRow(form, "", language, row++);
-        JLabel modeLabel = addFormRow(form, "", mode, row++);
-        JLabel starNameLabel = addFormRow(form, "", starName, row++);
-        JLabel raLabel = addFormRow(form, "", ra, row++);
-        JLabel decLabel = addFormRow(form, "", dec, row++);
-        JLabel targetNameLabel = addFormRow(form, "", targetName, row++);
-        JLabel chartIdLabel = addFormRow(form, "", chartId, row++);
-        JLabel radecLabel = addFormRow(form, "", radecFilePanel, row++);
-        addFormSeparator(form, row++);
-        JLabel fovLabel = addFormRow(form, "", fov, row++);
-        JLabel magnitudeLabel = addFormRow(form, "", magnitudeLimit, row++);
-        JLabel resolutionLabel = addFormRow(form, "", resolution, row++);
-        JLabel titleLabel = addFormRow(form, "", title, row++);
-        JLabel commentsLabel = addFormRow(form, "", comments, row++);
-        JLabel northLabel = addFormRow(form, "", north, row++);
-        JLabel eastLabel = addFormRow(form, "", east, row++);
-        JLabel otherVariablesLabel = addFormRow(form, "", otherVariables, row++);
-        JLabel dssLabel = addFormRow(form, "", dss, row++);
-        JLabel linesLabel = addFormRow(form, "", lines, row++);
+        FormLabel languageLabel = addFormRow(form, "", languageControls, row++);
+        row = 0;
+        FormLabel modeLabel = addFormRow(searchPanel, "", mode, row++);
+        FormLabel starNameLabel = addFormRow(searchPanel, "", starName, row++);
+        FormLabel raLabel = addFormRow(searchPanel, "", ra, row++);
+        FormLabel decLabel = addFormRow(searchPanel, "", dec, row++);
+        FormLabel targetNameLabel = addFormRow(searchPanel, "", targetName, row++);
+        FormLabel chartIdLabel = addFormRow(searchPanel, "", chartId, row++);
+        FormLabel radecLabel = addFormRow(searchPanel, "", radecFilePanel, row++);
+        row = 0;
+        FormLabel fovLabel = addFormRow(chartOptionsPanel, "", fov, row++);
+        FormLabel magnitudeLabel = addFormRow(chartOptionsPanel, "", magnitudeLimit, row++);
+        FormLabel resolutionLabel = addFormRow(chartOptionsPanel, "", resolution, row++);
+        FormLabel titleLabel = addFormRow(chartOptionsPanel, "", title, row++);
+        FormLabel commentsLabel = addFormRow(chartOptionsPanel, "", comments, row++);
+        FormLabel northLabel = addFormRow(chartOptionsPanel, "", north, row++);
+        FormLabel eastLabel = addFormRow(chartOptionsPanel, "", east, row++);
+        FormLabel otherVariablesLabel = addFormRow(chartOptionsPanel, "", otherVariables, row++);
+        addFormRow(chartOptionsPanel, "", chartDisplayOptions, row++);
+        GridBagConstraints sectionConstraints = new GridBagConstraints();
+        sectionConstraints.gridx = 0;
+        sectionConstraints.gridwidth = 2;
+        sectionConstraints.weightx = 1;
+        sectionConstraints.fill = GridBagConstraints.HORIZONTAL;
+        sectionConstraints.insets = new Insets(0, 2, 5, 2);
+        sectionConstraints.gridy = 1;
+        form.add(searchPanel, sectionConstraints);
+        sectionConstraints.gridy = 2;
+        form.add(Box.createVerticalStrut(2), sectionConstraints);
+        sectionConstraints.gridy = 3;
+        sectionConstraints.insets = new Insets(0, 2, 0, 2);
+        form.add(chartOptionsPanel, sectionConstraints);
         //Implement Standard Fields
         //JLabel specialLabel = addFormRow(form, "", special, row++);
         JDialog dialog = new JDialog(IJ.getInstance(), true);
@@ -314,11 +363,15 @@ public class AavsoVspPlugin implements PlugIn {
                     if (!Files.isRegularFile(file)) {
                         throw new IllegalArgumentException(currentLanguage.get("error.radec.not.found"));
                     }
+                    VspRadecReader.validatePluginGenerated(file, currentLanguage);
                     queryResult[0] = Query.byRadecFile(file, currentLanguage);
                 }
                 dialog.dispose();
             } catch (IllegalArgumentException exception) {
                 IJ.error(currentLanguage.get("error.dialog.title"), exception.getMessage());
+            } catch (IOException exception) {
+                JOptionPane.showMessageDialog(dialog, exception.getMessage(),
+                        currentLanguage.get("error.title.radec"), JOptionPane.ERROR_MESSAGE);
             }
         });
         cancel.addActionListener(event -> dialog.dispose());
@@ -361,6 +414,19 @@ public class AavsoVspPlugin implements PlugIn {
 
         PluginUpdateChecker.Result[] updateResult = {null};
         boolean[] checkingForUpdates = {false};
+        Runnable updateRequiredMarkers = () -> {
+            int selected = mode.getSelectedIndex();
+            boolean newChart = selected == 0 || selected == 1;
+            starNameLabel.setRequired(selected == 0);
+            raLabel.setRequired(selected == 1);
+            decLabel.setRequired(selected == 1);
+            targetNameLabel.setRequired(selected == 1);
+            chartIdLabel.setRequired(selected == 2);
+            radecLabel.setRequired(selected == 3);
+            fovLabel.setRequired(newChart);
+            magnitudeLabel.setRequired(newChart);
+            resolutionLabel.setRequired(newChart);
+        };
         Runnable updateLanguage = () -> {
             currentLanguage = (PluginLanguage) language.getSelectedItem();
             updateChartChoice(north, new ChartChoice[]{
@@ -372,6 +438,8 @@ public class AavsoVspPlugin implements PlugIn {
                     new ChartChoice("right", currentLanguage.get("option.east.right"))
             });
             dialog.setTitle(currentLanguage.get("dialog.title.query"));
+            searchBorder.setTitle(currentLanguage.get("section.search"));
+            chartOptionsBorder.setTitle(currentLanguage.get("section.chart.options"));
             aboutButton.setText(linkText(currentLanguage.get("about.label")));
             versionLabel.setText(currentLanguage.get("footer.version", PLUGIN_VERSION));
             if (checkingForUpdates[0]) {
@@ -396,7 +464,9 @@ public class AavsoVspPlugin implements PlugIn {
             updatesButton.setEnabled(!checkingForUpdates[0]);
             accept.setText(currentLanguage.get("button.ok"));
             cancel.setText(currentLanguage.get("button.cancel"));
+            textContextMenu.updateLanguage(currentLanguage);
             languageLabel.setText(currentLanguage.get("label.language"));
+            mandatoryText.setText(currentLanguage.get("label.mandatory.fields"));
             modeLabel.setText(currentLanguage.get("label.search.by"));
             starNameLabel.setText(currentLanguage.get("label.star.name"));
             raLabel.setText(currentLanguage.get("label.ra"));
@@ -412,8 +482,8 @@ public class AavsoVspPlugin implements PlugIn {
             northLabel.setText(currentLanguage.get("label.north"));
             eastLabel.setText(currentLanguage.get("label.east"));
             otherVariablesLabel.setText(currentLanguage.get("label.other.variables"));
-            dssLabel.setText(currentLanguage.get("label.dss"));
-            linesLabel.setText(currentLanguage.get("label.lines"));
+            dss.setText(currentLanguage.get("label.dss"));
+            lines.setText(currentLanguage.get("label.lines"));
             //TODO: implement Standard Fields
             //specialLabel.setText(currentLanguage.get("label.special"));
             browseRadec.setText(currentLanguage.get("button.browse"));
@@ -421,6 +491,9 @@ public class AavsoVspPlugin implements PlugIn {
             mode.removeAllItems();
             for (String searchMode : searchModes(currentLanguage)) mode.addItem(searchMode);
             mode.setSelectedIndex(selectedMode < 0 ? 0 : selectedMode);
+            updateRequiredMarkers.run();
+            form.revalidate();
+            form.repaint();
         };
         updatesButton.addActionListener(event -> {
             PluginUpdateChecker.Result result = updateResult[0];
@@ -491,6 +564,7 @@ public class AavsoVspPlugin implements PlugIn {
             dss.setEnabled(newChart);
             lines.setEnabled(newChart);
             special.setEnabled(newChart);
+            updateRequiredMarkers.run();
         };
         mode.addActionListener(event -> updateEnabledFields.run());
         updateEnabledFields.run();
@@ -590,13 +664,13 @@ public class AavsoVspPlugin implements PlugIn {
         }
     }
 
-    private static JLabel addFormRow(JPanel form, String label, Component field, int row) {
+    private static FormLabel addFormRow(JPanel form, String label, Component field, int row) {
         GridBagConstraints labelConstraints = new GridBagConstraints();
         labelConstraints.gridx = 0;
         labelConstraints.gridy = row;
         labelConstraints.anchor = GridBagConstraints.LINE_START;
         labelConstraints.insets = new Insets(3, 5, 3, 10);
-        JLabel labelComponent = new JLabel(label);
+        FormLabel labelComponent = new FormLabel(label);
         form.add(labelComponent, labelConstraints);
 
         GridBagConstraints fieldConstraints = new GridBagConstraints();
@@ -609,15 +683,113 @@ public class AavsoVspPlugin implements PlugIn {
         return labelComponent;
     }
 
-    private static void addFormSeparator(JPanel form, int row) {
-        GridBagConstraints separatorConstraints = new GridBagConstraints();
-        separatorConstraints.gridx = 0;
-        separatorConstraints.gridy = row;
-        separatorConstraints.gridwidth = 2;
-        separatorConstraints.weightx = 1;
-        separatorConstraints.fill = GridBagConstraints.HORIZONTAL;
-        separatorConstraints.insets = new Insets(5, 5, 5, 5);
-        form.add(new JSeparator(), separatorConstraints);
+    private static final class FormLabel extends JPanel {
+        private final JLabel textLabel;
+        private final JLabel requiredMarker;
+
+        private FormLabel(String text) {
+            super(new FlowLayout(FlowLayout.LEFT, 0, 0));
+            setOpaque(false);
+            textLabel = new JLabel(text);
+            requiredMarker = new JLabel(" ");
+            requiredMarker.setForeground(new Color(204, 0, 0));
+            requiredMarker.setFont(requiredMarker.getFont().deriveFont(Font.BOLD));
+            textLabel.setForeground(Color.BLACK);
+            Dimension markerSize = new Dimension(
+                    requiredMarker.getFontMetrics(requiredMarker.getFont()).stringWidth("*"),
+                    requiredMarker.getPreferredSize().height);
+            requiredMarker.setPreferredSize(markerSize);
+            requiredMarker.setMinimumSize(markerSize);
+            requiredMarker.setMaximumSize(markerSize);
+            add(textLabel);
+            add(requiredMarker);
+        }
+
+        private void setText(String text) {
+            textLabel.setText(text);
+        }
+
+        private void setRequired(boolean required) {
+            requiredMarker.setText(required ? "*" : " ");
+        }
+    }
+
+    private static final class TextContextMenu {
+        private final JPopupMenu popup = new JPopupMenu();
+        private final JMenuItem cut = new JMenuItem();
+        private final JMenuItem copy = new JMenuItem();
+        private final JMenuItem paste = new JMenuItem();
+        private final JMenuItem selectAll = new JMenuItem();
+
+        private TextContextMenu(JTextComponent... components) {
+            cut.addActionListener(event -> {
+                JTextComponent target = target();
+                if (target != null) target.cut();
+            });
+            copy.addActionListener(event -> {
+                JTextComponent target = target();
+                if (target != null) target.copy();
+            });
+            paste.addActionListener(event -> {
+                JTextComponent target = target();
+                if (target != null) target.paste();
+            });
+            selectAll.addActionListener(event -> {
+                JTextComponent target = target();
+                if (target != null) target.selectAll();
+            });
+            popup.add(cut);
+            popup.add(copy);
+            popup.add(paste);
+            popup.addSeparator();
+            popup.add(selectAll);
+            popup.addPopupMenuListener(new PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeVisible(PopupMenuEvent event) {
+                    updateActions();
+                }
+
+                @Override
+                public void popupMenuWillBecomeInvisible(PopupMenuEvent event) {
+                }
+
+                @Override
+                public void popupMenuCanceled(PopupMenuEvent event) {
+                }
+            });
+            for (JTextComponent component : components) {
+                component.setComponentPopupMenu(popup);
+            }
+        }
+
+        private void updateLanguage(PluginLanguage language) {
+            cut.setText(language.get("menu.cut"));
+            copy.setText(language.get("menu.copy"));
+            paste.setText(language.get("menu.paste"));
+            selectAll.setText(language.get("menu.select.all"));
+        }
+
+        private void updateActions() {
+            JTextComponent target = target();
+            boolean enabled = target != null && target.isEnabled();
+            boolean hasSelection = enabled && target.getSelectionStart() != target.getSelectionEnd();
+            cut.setEnabled(hasSelection && target.isEditable());
+            copy.setEnabled(hasSelection);
+            paste.setEnabled(enabled && target.isEditable());
+            selectAll.setEnabled(enabled && target.getDocument().getLength() > 0);
+        }
+
+        private JTextComponent target() {
+            Component invoker = popup.getInvoker();
+            return invoker instanceof JTextComponent component ? component : null;
+        }
+    }
+
+    private static TitledBorder createSectionBorder(String title) {
+        Color borderColor = UIManager.getColor("Component.borderColor");
+        if (borderColor == null) borderColor = UIManager.getColor("Separator.foreground");
+        if (borderColor == null) borderColor = Color.GRAY;
+        return BorderFactory.createTitledBorder(BorderFactory.createLineBorder(borderColor), title);
     }
 
     private static double readPositiveValue(String value, String fieldName) {
@@ -738,6 +910,9 @@ public class AavsoVspPlugin implements PlugIn {
         private final List<VspStar> stars;
         private final StarTableModel tableModel;
         private final JTable table;
+        private final JTextField commentEditor = new JTextField();
+        private final DefaultCellEditor commentCellEditor = new DefaultCellEditor(commentEditor);
+        private final TextContextMenu commentTextContextMenu = new TextContextMenu(commentEditor);
         private final JLabel filterLabel = new JLabel();
         private final FilterChoice noFilterChoice;
         private final JComboBox<FilterChoice> filterSelector;
@@ -754,8 +929,10 @@ public class AavsoVspPlugin implements PlugIn {
         private final JComboBox<PluginLanguage> languageSelector = new JComboBox<>(
                 PluginLanguage.available().toArray(new PluginLanguage[0]));
         private JMenuItem copyCellMenuItem;
+        private JMenuItem pasteCellMenuItem;
         private PluginLanguage language;
         private ImagePlus image;
+        private ImagePlus directAperturesImage;
         private Overlay originalOverlay;
         private Object wcs;
         private ImagePlus wcsImage;
@@ -822,7 +999,9 @@ public class AavsoVspPlugin implements PlugIn {
             table.getColumnModel().getColumn(8).setPreferredWidth(82);
             table.getColumnModel().getColumn(9).setPreferredWidth(82);
             table.getColumnModel().getColumn(10).setPreferredWidth(70);
-            table.getColumnModel().getColumn(tableModel.getCommentColumn()).setPreferredWidth(240);
+            int commentColumn = tableModel.getCommentColumn();
+            table.getColumnModel().getColumn(commentColumn).setPreferredWidth(240);
+            table.getColumnModel().getColumn(commentColumn).setCellEditor(commentCellEditor);
         }
 
         private void installCellCopy() {
@@ -838,7 +1017,10 @@ public class AavsoVspPlugin implements PlugIn {
             JPopupMenu popup = new JPopupMenu();
             copyCellMenuItem = new JMenuItem();
             copyCellMenuItem.addActionListener(event -> copySelectedCell());
+            pasteCellMenuItem = new JMenuItem();
+            pasteCellMenuItem.addActionListener(event -> pasteClipboardToSelectedCell());
             popup.add(copyCellMenuItem);
+            popup.add(pasteCellMenuItem);
             table.addMouseListener(new MouseAdapter() {
                 private void showPopup(MouseEvent event) {
                     if (!event.isPopupTrigger()) return;
@@ -846,6 +1028,10 @@ public class AavsoVspPlugin implements PlugIn {
                     int column = table.columnAtPoint(event.getPoint());
                     if (row < 0 || column < 0) return;
                     table.changeSelection(row, column, false, false);
+                    int modelRow = table.convertRowIndexToModel(row);
+                    int modelColumn = table.convertColumnIndexToModel(column);
+                    pasteCellMenuItem.setEnabled(modelColumn == tableModel.getCommentColumn()
+                            && tableModel.isCellEditable(modelRow, modelColumn));
                     popup.show(table, event.getX(), event.getY());
                 }
 
@@ -934,6 +1120,10 @@ public class AavsoVspPlugin implements PlugIn {
             if (copyCellMenuItem != null) {
                 copyCellMenuItem.setText(text("table.copy.cell"));
             }
+            if (pasteCellMenuItem != null) {
+                pasteCellMenuItem.setText(text("table.paste.cell"));
+            }
+            commentTextContextMenu.updateLanguage(language);
             tableModel.setLanguage(language);
             configureTableColumns();
         }
@@ -969,6 +1159,7 @@ public class AavsoVspPlugin implements PlugIn {
                     addMarker(overlay, star, pixel[0], pixel[1], i);
                     mapped++;
                 }
+                if (directAperturesImage == image) addDirectRadecApertures(overlay);
                 image.setOverlay(overlay);
                 image.setHideOverlay(false);
                 image.updateAndDraw();
@@ -1087,14 +1278,57 @@ public class AavsoVspPlugin implements PlugIn {
                 Files.write(output, RadecFileWriter.create(
                         stars, chart.chartId, chart.imageUri, tableModel.getSelectedBand())
                         .getBytes(StandardCharsets.UTF_8));
-                ensureAijImageWindow();
-                image.getWindow().toFront();
-                Class<?> aijUtilities = Class.forName("astroj.IJU");
-                Method importRadec = aijUtilities.getMethod("openRaDecApertures", String.class);
-                importRadec.invoke(null, output.toString());
+                importRadecToCurrentImage(output);
                 status.setText(text("status.radec.saved", output));
             } catch (Exception exception) {
                 showError(text("error.radec.import", output, rootMessage(exception)));
+            }
+        }
+
+        private void importRadecToCurrentImage(Path radecFile) throws Exception {
+            ImageWindow window = image.getWindow();
+            if (window != null) window.toFront();
+
+            Class<?> astroWindowClass = Class.forName("astroj.AstroStackWindow");
+            if (astroWindowClass.isInstance(window)) {
+                Class<?> aijUtilities = Class.forName("astroj.IJU");
+                Method importRadec = aijUtilities.getMethod("openRaDecApertures", String.class);
+                importRadec.invoke(null, radecFile.toString());
+                return;
+            }
+
+            Overlay overlay = image.getOverlay() == null
+                    ? new Overlay() : image.getOverlay().duplicate();
+            for (Roi roi : overlay.toArray()) {
+                String name = roi.getName();
+                if (name != null && name.startsWith("AAVSO VSP aperture ")) {
+                    overlay.remove(roi);
+                }
+            }
+
+            addDirectRadecApertures(overlay);
+            image.setOverlay(overlay);
+            image.updateAndDraw();
+            directAperturesImage = image;
+        }
+
+        private void addDirectRadecApertures(Overlay overlay) throws Exception {
+            double radius = Prefs.get("aperture.radius", 20.0);
+            int targetNumber = 0;
+            int comparisonNumber = 0;
+            for (VspStar star : stars) {
+                if (!star.target && !star.selected) continue;
+                double[] pixel = skyToPixel(star.raDegrees, star.decDegrees);
+                OvalRoi aperture = new OvalRoi(
+                        pixel[0] - radius, pixel[1] - radius, radius * 2, radius * 2);
+                boolean targetAperture = star.target || star.control;
+                String name = targetAperture
+                        ? "T" + ++targetNumber : "C" + ++comparisonNumber;
+                aperture.setName("AAVSO VSP aperture " + name);
+                aperture.setStrokeColor(star.target ? Color.YELLOW
+                        : star.control ? Color.CYAN : Color.GREEN);
+                aperture.setStrokeWidth(2.0);
+                overlay.add(aperture);
             }
         }
 
@@ -1106,20 +1340,6 @@ public class AavsoVspPlugin implements PlugIn {
             wcs = null;
             wcsImage = null;
             refreshOverlay();
-        }
-
-        private void ensureAijImageWindow() throws Exception {
-            Object currentWindow = image.getWindow();
-            Class<?> astroWindowClass = Class.forName("astroj.AstroStackWindow");
-            if (astroWindowClass.isInstance(currentWindow)) return;
-
-            Class<?> astroCanvasClass = Class.forName("astroj.AstroCanvas");
-            Object canvas = astroCanvasClass.getConstructor(ImagePlus.class).newInstance(image);
-            Constructor<?> constructor = astroWindowClass.getConstructor(
-                    ImagePlus.class, astroCanvasClass, boolean.class, boolean.class);
-            ImageWindow astroWindow = (ImageWindow) constructor.newInstance(image, canvas, false, true);
-            image.setWindow(astroWindow);
-            if (currentWindow instanceof ImageWindow) ((ImageWindow) currentWindow).close();
         }
 
         private void savePng() {
@@ -1252,6 +1472,24 @@ public class AavsoVspPlugin implements PlugIn {
             int modelColumn = table.convertColumnIndexToModel(column);
             copyTextToClipboard(value == null ? "" : value.toString(),
                     table.getModel().getColumnName(modelColumn));
+        }
+
+        private void pasteClipboardToSelectedCell() {
+            int row = table.getSelectedRow();
+            int column = table.getSelectedColumn();
+            if (row < 0 || column < 0) return;
+            int modelRow = table.convertRowIndexToModel(row);
+            int modelColumn = table.convertColumnIndexToModel(column);
+            if (modelColumn != tableModel.getCommentColumn()
+                    || !tableModel.isCellEditable(modelRow, modelColumn)) return;
+            try {
+                Object value = Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .getData(DataFlavor.stringFlavor);
+                tableModel.setValueAt(value == null ? "" : value.toString(), modelRow, modelColumn);
+            } catch (IOException | UnsupportedFlavorException | HeadlessException
+                     | IllegalStateException | SecurityException exception) {
+                showError(text("error.clipboard.paste", exception.getMessage()));
+            }
         }
 
         private void copyTextToClipboard(String value, String description) {

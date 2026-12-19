@@ -1,5 +1,6 @@
 package ar.joaquin.aij.vsp;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -10,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 
 final class VspRadecReader {
+    private static final String GENERATED_MARKER = "# AAVSO VSP - generated for AstroImageJ";
+
     private VspRadecReader() {
     }
 
@@ -25,6 +28,16 @@ final class VspRadecReader {
         return parse(contents, fileBaseName(path), language);
     }
 
+    static void validatePluginGenerated(Path path, PluginLanguage language) throws IOException {
+        if (path == null || !Files.isRegularFile(path)) {
+            throw new IOException(language.get("error.radec.file.not.found"));
+        }
+        try (BufferedReader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
+            if (isPluginMarker(reader.readLine()) || isPluginMarker(reader.readLine())) return;
+        }
+        throw new IOException(language.get("error.radec.not.plugin.generated"));
+    }
+
     static VspChart parse(String contents) throws IOException {
         return parse(contents, "", PluginLanguage.DEFAULT);
     }
@@ -37,6 +50,14 @@ final class VspRadecReader {
                                   PluginLanguage language) throws IOException {
         if (contents == null) {
             throw new IOException(language.get("error.radec.empty"));
+        }
+        if (contents.trim().isEmpty()) {
+            throw new IOException(language.get("error.radec.empty"));
+        }
+        String[] headerLines = contents.split("\\r?\\n", 3);
+        if (!isPluginMarker(headerLines[0])
+                && (headerLines.length < 2 || !isPluginMarker(headerLines[1]))) {
+            throw new IOException(language.get("error.radec.not.plugin.generated"));
         }
         List<VspStar> stars = new ArrayList<>();
         String chartId = "";
@@ -174,6 +195,13 @@ final class VspRadecReader {
             throw new IOException(language.get("error.radec.no.coordinates"));
         }
         return new VspChart(chartId, imageUri, stars);
+    }
+
+    private static boolean isPluginMarker(String line) {
+        if (line == null) return false;
+        String normalized = line.trim();
+        if (normalized.startsWith("\uFEFF")) normalized = normalized.substring(1).trim();
+        return GENERATED_MARKER.equals(normalized);
     }
 
     private static String fileBaseName(Path path) {
